@@ -293,9 +293,9 @@ def build(data, out, draft=False, prepared_for=None):
                 langs = sorted({translated(e) for e in entries if translated(e)})
                 story.append(Paragraph(
                     ", ".join(f'<font color="#9A5B00"><b>[{l}]</b></font> {LANGUAGES.get(l, l)}' for l in langs)
-                    + ": no English text was available when the report was '
-                    f"prepared ({nice_date(checked)}); the entry was written by Claude from the text in the language "
-                    "shown in brackets and is not an official translation.", st["small"]))
+                    + f": no English text was available when the report was prepared ({nice_date(checked)}); "
+                    "the entry was written by Claude from the text in the language shown in brackets and is not "
+                    "an official translation.", st["small"]))
             story.append(Paragraph("Click a row to go to the entry"
                                    + ("; * = added by the completeness check (not classified under competition "
                                       "in InfoCuria)." if any(e.get("found_by") == "completeness check"
