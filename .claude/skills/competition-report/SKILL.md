@@ -1,6 +1,6 @@
 ---
 name: competition-report
-description: Produce the weekly (or any period) competition case law report - a PDF with one entry per Court of Justice / General Court judgment or order in closed competition cases (Articles 101, 102 and 106 TFEU, merger control; State aid excluded) and per Advocate General opinion in such a case (court, case number and date, area, type of proceeding, referring court or parties, legal basis, keywords, short summary weighted towards competition law, EUR-Lex link). Use whenever the user asks for the competition report, the antitrust / cartel / abuse of dominance / merger case law report, or the CJEU / General Court competition rulings or AG opinions of last week or of a period.
+description: Produce the competition case law report (by default for the last two weeks; any period or other custom scope on request) - a PDF with one entry per Court of Justice / General Court judgment or order in closed competition cases (Articles 101, 102 and 106 TFEU, merger control; State aid excluded) and per Advocate General opinion in such a case (court, case number and date, area, type of proceeding, referring court or parties, legal basis, keywords, short summary weighted towards competition law, EUR-Lex link). Use whenever the user asks for the competition report, the antitrust / cartel / abuse of dominance / merger case law report, or the CJEU / General Court competition rulings or AG opinions of the last two weeks, last week or any period.
 ---
 
 # Competition case law report
@@ -35,8 +35,24 @@ therefore runs one search per code and merges the results; a case under two code
 and 102) gets one entry that lists both areas. State aid (`CONC.AIDE`) is left out: it has its
 own report (`state-aid-report` skill).
 
-Test: 1 July - 30 September 2026 returns 18 rulings (10 Court of Justice, 8 General Court)
-and 2 opinions (C-357/25 Groupama Asigurări, AG Rantos; C-285/25 Lurdos, AG Kokott).
+3. **Completeness check (sweep).** The subject classification is not a reliable net: a case
+   can be about competition law and still be classified only under another heading
+   (procedure, access to documents, non-contractual liability of the Union, staff cases,
+   approximation of laws, transport ...) or not be classified yet. (The State aid report once
+   missed Kargins v Commission this way: about State aid procedure, not classified as State
+   aid.) So the script also lists **every** judgment, order and opinion of the two Courts in
+   the period, whatever the subject, downloads each one not already found (State aid
+   documents excepted), scores its text for competition-law markers (Articles 101/102 TFEU,
+   Regulations 1/2003, 773/2004 and 139/2004, the Damages and ECN+ Directives, the DMA,
+   AT./M. case numbers, cartel, dominant position, competition authority ... in English,
+   French and German) and writes the documents above the threshold to `candidates/`.
+   **You** then decide on each candidate (step 2b).
+
+Tests: 1 July - 30 September 2026: the subject searches return 18 rulings (10 Court of
+Justice, 8 General Court) and 2 opinions (C-357/25 Groupama Asigurări, AG Rantos; C-285/25
+Lurdos, AG Kokott). 16 - 29 November 2026: the subject searches return 1 ruling (T-240/25
+FBSZ Egyesület v Commission); the sweep screens 61 other documents and proposes 3
+candidates (C-543/25, C-592/25 Aroma Obst, C-757/25 Fidelidade II).
 
 In the PDF, rulings come first (Court of Justice, then General Court), then a separate
 "Advocate General opinions" section. In these instructions "document" means a ruling or an
@@ -75,19 +91,46 @@ or wherever the skill is mounted - check with `ls`).
 
 ## Steps
 
-### 1. Period
-- User gives dates -> use them (inclusive).
-- "Last week" / no dates -> previous Monday to Sunday (the script's default `--last-week`).
-- Tell the user the period you are using.
+### 1. Period and scope
+- **Default (no dates given): the last two full weeks**, i.e. the two Monday-Sunday weeks
+  before the current week (the script's default, `--weeks 2`). On Wednesday 2 December 2026
+  that is 16 - 29 November 2026.
+- User gives dates -> `--from` / `--to` (inclusive). "Last week" -> `--last-week`;
+  "last N weeks" -> `--weeks N`; "this month", "Q3" etc. -> the matching dates.
+- Any other custom instruction: see **Custom requests** below.
+- Tell the user the period and, if it is not the default, the scope you are using.
+
+### Custom requests
+The user's instructions always win over the defaults in this file. Map them to options where
+one exists, and otherwise follow them when writing the entries or the report:
+
+| The user asks for ... | Do |
+|---|---|
+| another period | `--from YYYY-MM-DD --to YYYY-MM-DD`, `--weeks N` or `--last-week` |
+| one court only | `--courts CJ` or `--courts GC` |
+| only some areas (e.g. only mergers, only cartels) | `--areas CONC.MERG` / `--areas CONC.ENTE,CONC` (codes in the table above; the sweep still runs, keep only candidates in that area) |
+| no AG opinions | `--no-opinions` |
+| also rulings in pending cases (interim measures, interventions, partial judgments) | `--include-pending` |
+| leave out a kind of document (e.g. costs orders) | run normally, then delete those entry files and say so in the scope note |
+| a specific case added (e.g. one outside the period, or one the user knows of) | fetch it with a run whose `--from`/`--to` covers its date into a separate folder and copy its entry and text in, or write the entry by hand with the same fields |
+| a different length or emphasis of summaries, extra field content, a "prepared for" line | follow it; `build_report.py --prepared-for "..."` |
+| a language other than English | follow it, and build with `--draft` (the English check would otherwise refuse) |
+
+Whenever the scope differs from the default, pass a one-line scope note so the reader knows,
+e.g. `--note "Court of Justice only, mergers only, at the request of the merger unit."`
+(to `fetch_cases.py`, which stores it, or to `build_report.py`, which overrides it).
 
 ### 2. Fetch
 ```bash
+python3 SKILL_DIR/scripts/fetch_cases.py                     # default: last two full weeks
 python3 SKILL_DIR/scripts/fetch_cases.py --from YYYY-MM-DD --to YYYY-MM-DD --out work/YYYY-MM-DD_YYYY-MM-DD
 ```
 (Standard library only. It queries `infocuriaws.curia.europa.eu` and, optionally,
 `publications.europa.eu` to see whether each ruling is already on EUR-Lex. It runs 10
-searches, one per subject code and document type, with short pauses; InfoCuria's firewall
-sometimes answers a burst of requests with 403, which the script retries with back-off.)
+searches, one per subject code and document type, then the completeness sweep, with short
+pauses; InfoCuria's firewall sometimes answers a burst of requests with 403, which the script
+retries with back-off. Two weeks take about 2 minutes, a quarter about 10 - run it with a
+long timeout.)
 
 It prints the number of cases per subject code, one line per document, and writes:
 - `cases.json` - metadata and the order of entries (rulings first, then opinions)
@@ -96,12 +139,57 @@ It prints the number of cases per subject code, one line per document, and write
 - `text/<id>.txt` - full text (English if it exists, otherwise French or another language;
   on the day of delivery an opinion is often only available in the AG's language, French and
   the language of the case)
+- `candidates/<id>.json` - entry skeletons for the documents the sweep flagged, with
+  `found_by: "completeness check"`, the score and the marker hits with an example sentence
+  each; their texts are in `text/` too
+- `completeness.json` - every screened document with its score and markers (also the ones
+  below the threshold)
 
 Tell the user how many rulings and how many opinions were found. If both are 0, still build
 the report (it states that nothing was delivered). If the request keeps failing with a
 network/403 error, wait a minute and rerun (entries already written are kept); if it still
 fails, stop and tell the user that the environment must allow `infocuriaws.curia.europa.eu`
 (and ideally `publications.europa.eu`).
+
+### 2b. Decide on the completeness-check candidates
+The sweep over-includes on purpose; most candidates are false alarms ("dominant position" of
+a majority shareholder, "concentration" of capital, a sector regulator, a passing reference
+to Article 101 case law). For **each** file in `candidates/`, look at the marker examples,
+then read the document (at least the keyword line, the subject of the dispute, the questions
+or pleas and the operative part; the whole text if it is relevant) and decide:
+
+- **Include** when EU (or EEA) competition law is a real issue in the case, i.e. the Court
+  interprets or applies it, even if the case is classified elsewhere. Typical examples:
+  Articles 101, 102 or 106 TFEU or their national equivalents applied in parallel; merger
+  control; Regulation 1/2003 or 773/2004 procedure (inspections, requests for information,
+  access to file, Hearing Officer, commitments, limitation, fines); access to documents in
+  competition files (Regulation 1049/2001 + antitrust/merger files); damages actions for
+  competition infringements (Damages Directive, follow-on claims); actions against the Union
+  for damages caused by a competition investigation or decision; national competition
+  authorities and their independence (ECN+ Directive); the Digital Markets Act; staff or
+  procedural cases that turn on a competition procedure (the competition counterpart of
+  Kargins).
+- **Exclude** when competition law is only mentioned in passing, as background, by analogy,
+  or in another sense of the words; and State aid cases (they belong to the State aid report).
+  Foreign Subsidies Regulation cases: exclude by default, but mention them to the user.
+- When in doubt, include it and say why in the entry.
+
+To include a candidate, move its file from `candidates/` to `entries/` (keep `found_by`; you
+may delete `sweep_score` and `sweep_markers`) and write it like any other entry; it gets the
+"Area" *Not classified under Competition in InfoCuria* - replace that with the real area(s)
+from the table above (e.g. "Agreements, decisions and concerted practices (Article 101 TFEU)")
+and keep `found_by`, so the report marks the entry as added by the check. Also glance down
+`completeness.json` for documents just below the threshold whose markers look substantive,
+and treat any that are relevant the same way (copy the skeleton from a candidate file, or
+write one by hand).
+
+If the Caselaw Search Assistant connector (`search` tool) is available, run one more
+cross-check: search it for competition judgments, orders and opinions of the period (e.g.
+"Article 101 TFEU judgment <month year>", "abuse of dominant position <month year>",
+"merger control General Court <month year>") and compare with what you have.
+
+Tell the user, in the chat, which candidates you included and which you excluded, with a few
+words on why for each.
 
 ### 3. Write each entry
 For every file in `entries/`, read the whole matching `text/` file, then fill in these
@@ -144,9 +232,14 @@ python3 SKILL_DIR/scripts/build_report.py work/YYYY-MM-DD_YYYY-MM-DD
 or a field looks non-English; fix the entries and rerun. It writes
 `work/.../Competition_case_law_<from>_<to>.pdf`.
 
+The first page lists every entry; a click anywhere on a row jumps to that entry, and each
+entry ends with a "Back to the list of cases" link. Entries added by the completeness check
+are marked with * in the list and with a note in the entry, and the introduction says how many
+documents were screened and how many were added.
+
 Check the result: the number of entries equals the number of rulings plus opinions found in
-step 2; optionally render a page with `pdftoppm -r 60 -png -f 1 -l 2 file.pdf /tmp/p` and
-look at it.
+step 2 plus the candidates you included; optionally render a page with
+`pdftoppm -r 60 -png -f 1 -l 2 file.pdf /tmp/p` and look at it.
 
 ### 5. Deliver
 - **Claude Code (repository checkout):** copy the PDF to `reports/`, commit
@@ -154,7 +247,8 @@ look at it.
   the user the path. Do not commit `work/`.
 - **claude.ai:** copy the PDF to `/mnt/user-data/outputs/` and share it.
 Finish with a short list of the rulings and opinions (case number, name, one line each) in
-the chat.
+the chat, then the outcome of the completeness check (candidates included and excluded, with
+the reason).
 
 ## Notes
 - Same-day rulings: the full text is sometimes published a little later than the metadata;
