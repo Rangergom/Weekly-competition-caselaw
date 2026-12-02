@@ -291,11 +291,12 @@ def build(data, out, draft=False, prepared_for=None):
             story.append(Spacer(1, 4))
             if any(translated(e) for e in entries):
                 langs = sorted({translated(e) for e in entries if translated(e)})
+                marks = [f'<font color="#9A5B00"><b>[{l}]</b></font> ({LANGUAGES.get(l, l)})' for l in langs]
+                marks = marks[0] if len(marks) == 1 else ", ".join(marks[:-1]) + " or " + marks[-1]
                 story.append(Paragraph(
-                    ", ".join(f'<font color="#9A5B00"><b>[{l}]</b></font> {LANGUAGES.get(l, l)}' for l in langs)
-                    + f": no English text was available when the report was prepared ({nice_date(checked)}); "
-                    "the entry was written by Claude from the text in the language shown in brackets and is not "
-                    "an official translation.", st["small"]))
+                    f"Entries marked {marks} were summarised by AI from the original-language text, because no "
+                    f"English version was available on {nice_date(checked)}. They are not official translations.",
+                    st["small"]))
             story.append(Paragraph("Click a row to go to the entry"
                                    + ("; * = added by the completeness check (not classified under competition "
                                       "in InfoCuria)." if any(e.get("found_by") == "completeness check"
@@ -338,8 +339,8 @@ def build(data, out, draft=False, prepared_for=None):
             if translated(e):
                 lang = LANGUAGES.get(translated(e), translated(e))
                 first_cell.append(Paragraph(
-                    f"<b>Translated:</b> no English version on {nice_date(checked)}. Entry written by Claude "
-                    f"from the {lang} text; not an official translation.", st["flag"]))
+                    f"<b>Summarised by AI from the {lang} text</b> – no English version was available on "
+                    f"{nice_date(checked)}. Not an official translation.", st["flag"]))
             areas = e.get("subject_areas") or []
             areas = "; ".join(areas) if isinstance(areas, list) else str(areas)
             proc = f'<b>{escape(e.get("proceeding") or "")}</b>'
