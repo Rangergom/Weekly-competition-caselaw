@@ -76,14 +76,24 @@ or wherever the skill is mounted - check with `ls`).
    sur les prix)" -> "Groupama Asigurări (Exchange of price information)"). Party names and the
    original name of a national court stay as they are (add the English translation of a
    court's name in brackets as the Court itself does).
-3. **Read the full text of each ruling and each opinion before writing its entry.** Do not
+3. **Say when you translated.** `text_language` records the language of the text the entry is
+   written from (the script takes English whenever InfoCuria has it). When it is not `EN`,
+   the PDF flags the entry automatically: an amber language tag such as **[FR]** next to the
+   document type in the page-1 list, with a legend, and an amber "Translated: no English
+   version on <date> ... not an official translation" note in the entry. Never change
+   `text_language` to hide this. In addition, whenever you quote words from a non-English text,
+   put "(our translation)" after the quotation; and when a party, court or case name is
+   translated, give the original too. If you rebuild a report later, rerun the fetch first:
+   if an English version has appeared since, update `text_language` and `text_file` and check
+   the entry against the English text.
+4. **Read the full text of each ruling and each opinion before writing its entry.** Do not
    summarise from the keyword line, the operative part or (for an opinion) the proposed answer
    alone. Judgments in Commission antitrust and merger cases are long (200k+ characters):
    read the whole text all the same, in parts. Do not invent facts, case numbers, fines or
    articles; everything must come from the text (or the pre-filled InfoCuria metadata). If you
    cite a case mentioned in the ruling, take its number from the ruling.
-4. Do not change the pre-filled metadata fields (`court`, `case`, `document_type`, `date`,
-   `ecli`, `celex`, `case_status`, `advocate_general`, `subject_areas`, URLs) unless the full
+5. Do not change the pre-filled metadata fields (`court`, `case`, `document_type`, `date`,
+   `ecli`, `celex`, `case_status`, `advocate_general`, `subject_areas`, `text_language`, URLs) unless the full
    text shows they are wrong. For opinions check two of them against the first lines of the
    text: the InfoCuria metadata may list only the lead case of joined cases, and
    `advocate_general` is read from the text by a pattern and must hold the AG's surname as
@@ -217,7 +227,7 @@ as follows:
 | `legal_basis` | As for rulings. |
 | `keywords` | As for rulings, starting with "Competition" and including "Advocate General opinion". |
 | `summary` | Paragraph 1: the conduct or transaction, the facts and the question or claim. Paragraph 2: what the Advocate General proposes and why (his or her reasoning on the competition points), then the closing "Key takeaway:" sentence. Make clear that this is a proposal to the Court, not the Court's ruling, and that the case is still pending where that is so. |
-| `advocate_general` | Pre-filled; check it (Hard rule 4). |
+| `advocate_general` | Pre-filled; check it (Hard rule 5). |
 
 If there are more than about 6 documents and you can run subagents (Claude Code `Agent`
 tool), give each subagent a few entry files with these instructions and have it write the
@@ -233,7 +243,8 @@ or a field looks non-English; fix the entries and rerun. It writes
 `work/.../Competition_case_law_<from>_<to>.pdf`.
 
 The first page lists every entry; a click anywhere on a row jumps to that entry, and each
-entry ends with a "Back to the list of cases" link. Entries added by the completeness check
+entry ends with a "Back to the list of cases" link. Entries written from a non-English text carry the amber
+language tag and translation note (Hard rule 3). Entries added by the completeness check
 are marked with * in the list and with a note in the entry, and the introduction says how many
 documents were screened and how many were added.
 

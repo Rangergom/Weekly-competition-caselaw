@@ -127,6 +127,20 @@ def week_label(d0, d1):
     return None
 
 
+LANGUAGES = {"BG": "Bulgarian", "CS": "Czech", "DA": "Danish", "DE": "German", "EL": "Greek", "EN": "English",
+             "ES": "Spanish", "ET": "Estonian", "FI": "Finnish", "FR": "French", "GA": "Irish", "HR": "Croatian",
+             "HU": "Hungarian", "IT": "Italian", "LT": "Lithuanian", "LV": "Latvian", "MT": "Maltese", "NL": "Dutch",
+             "PL": "Polish", "PT": "Portuguese", "RO": "Romanian", "SK": "Slovak", "SL": "Slovenian", "SV": "Swedish"}
+AMBER = colors.HexColor("#9A5B00")
+AMBER_BG = colors.HexColor("#FFF4DC")
+
+
+def translated(e):
+    """Source language code if the entry was written from a non-English text, else None."""
+    lang = (e.get("text_language") or "").upper()
+    return lang if lang and lang != "EN" else None
+
+
 def para_text(s):
     """Escape user text; keep paragraph breaks."""
     s = (s or "").strip()
@@ -175,6 +189,9 @@ def build(data, out, draft=False, prepared_for=None):
         "sub": ParagraphStyle("sub", fontName=R, fontSize=11, leading=15, textColor=MUTED),
         "body": ParagraphStyle("body", fontName=R, fontSize=10, leading=13.6),
         "small": ParagraphStyle("small", fontName=R, fontSize=8.5, leading=11, textColor=MUTED),
+        "flag": ParagraphStyle("flag", fontName=R, fontSize=8.5, leading=11, textColor=AMBER,
+                               backColor=AMBER_BG, borderColor=AMBER, borderWidth=0.6, borderPadding=4,
+                               spaceBefore=6),
         "h2": ParagraphStyle("h2", fontName=B, fontSize=12.5, leading=16, textColor=NAVY,
                              spaceBefore=4, spaceAfter=6),
         "case": ParagraphStyle("case", fontName=R, fontSize=11.5, leading=15, textColor=LINK,
@@ -187,6 +204,7 @@ def build(data, out, draft=False, prepared_for=None):
 
     d0, d1 = data["period_from"], data["period_to"]
     period = period_label(d0, d1)
+    checked = (data.get("generated") or dt.date.today().isoformat())[:10]   # date the texts were fetched
     wk = week_label(d0, d1)
     def make_story():
         story = []
@@ -255,7 +273,8 @@ def build(data, out, draft=False, prepared_for=None):
                     lk("CJ" if e["court"] == "Court of Justice" else "GC"),
                     lk(f'<u>{escape(e["case"].replace("Joined Cases ", "").replace("Case ", ""))}</u>', "#2E74B5"),
                     lk(escape(e["case_name"]) + (" *" if e.get("found_by") == "completeness check" else "")),
-                    lk("AG Opinion" if e["document_type"] == "Opinion" else e["document_type"]),
+                    lk(("AG Opinion" if e["document_type"] == "Opinion" else e["document_type"])
+                       + (f' <font color="#9A5B00"><b>[{translated(e)}]</b></font>' if translated(e) else "")),
                     lk(nice_date(e["date"])),
                 ])
             t = Table(rows, colWidths=[14 * mm, 38 * mm, 62 * mm, 22 * mm, 34 * mm], repeatRows=1)
@@ -270,6 +289,13 @@ def build(data, out, draft=False, prepared_for=None):
                 ("TOPPADDING", (0, r), (-1, r), 6))]))
             story.append(t)
             story.append(Spacer(1, 4))
+            if any(translated(e) for e in entries):
+                langs = sorted({translated(e) for e in entries if translated(e)})
+                story.append(Paragraph(
+                    ", ".join(f'<font color="#9A5B00"><b>[{l}]</b></font> {LANGUAGES.get(l, l)}' for l in langs)
+                    + ": no English text was available when the report was '
+                    f"prepared ({nice_date(checked)}); the entry was written by Claude from the text in the language "
+                    "shown in brackets and is not an official translation.", st["small"]))
             story.append(Paragraph("Click a row to go to the entry"
                                    + ("; * = added by the completeness check (not classified under competition "
                                       "in InfoCuria)." if any(e.get("found_by") == "completeness check"
@@ -308,6 +334,12 @@ def build(data, out, draft=False, prepared_for=None):
                      + f'<font size="8.5" color="#5B6573">{escape(e.get("ecli") or "")}</font>'
                      + ('<br/><font size="8.5" color="#8B1E3F">Added by the completeness check: not classified '
                         'under competition in InfoCuria.</font>' if e.get("found_by") == "completeness check" else ""))
+            first_cell = [Paragraph(first, st["cell"])]
+            if translated(e):
+                lang = LANGUAGES.get(translated(e), translated(e))
+                first_cell.append(Paragraph(
+                    f"<b>Translated:</b> no English version on {nice_date(checked)}. Entry written by Claude "
+                    f"from the {lang} text; not an official translation.", st["flag"]))
             areas = e.get("subject_areas") or []
             areas = "; ".join(areas) if isinstance(areas, list) else str(areas)
             proc = f'<b>{escape(e.get("proceeding") or "")}</b>'
@@ -332,7 +364,7 @@ def build(data, out, draft=False, prepared_for=None):
 
             rows = [
                 [Paragraph("Court, Advocate General, case no, date of opinion" if is_op
-                           else "Court, case no, date of judgment", st["label"]), Paragraph(first, st["cell"])],
+                           else "Court, case no, date of judgment", st["label"]), first_cell],
                 [Paragraph("Area:", st["label"]), Paragraph(escape(areas), st["cell"])],
                 [Paragraph("Type of proceeding:", st["label"]), Paragraph(proc, st["cell"])],
                 [Paragraph("Legal basis:", st["label"]), Paragraph(escape(e.get("legal_basis") or ""), st["cell"])],
@@ -411,7 +443,7 @@ def load(workdir):
     if missing:
         print("WARNING: documents found by the search have no entry file: " + ", ".join(missing), file=sys.stderr)
     return {"period_from": meta["period_from"], "period_to": meta["period_to"], "entries": entries,
-            "sweep": meta.get("sweep"), "note": meta.get("note")}
+            "sweep": meta.get("sweep"), "note": meta.get("note"), "generated": meta.get("generated")}
 
 
 def main():
