@@ -1,0 +1,85 @@
+[
+ {
+  "court": "Court of Justice",
+  "case": "Case C-60/25",
+  "case_name": "Livronsa",
+  "document_type": "Judgment",
+  "date": "2026-09-03",
+  "subject_areas": [
+   "Agreements, decisions and concerted practices (Article 101 TFEU)",
+   "Abuse of a dominant position (Article 102 TFEU)"
+  ],
+  "proceeding": "Reference for a preliminary ruling (Article 267 TFEU) – after an Opinion of Advocate General Medina",
+  "referring_court_or_parties": "Referring court: Corte d’appello di Cagliari (Court of Appeal, Cagliari, Italy). Parties to the main proceedings: SR v FT SpA; other party: Assoutenti APS.",
+  "legal_basis": "Article 101(1) and (2) TFEU; Article 16(1) of Regulation (EC) No 1/2003; Commission Decisions C(2013) 8512 final and C(2016) 8530 final (AT.39914 – Euro Interest Rate Derivatives); Article 53 EEA; Articles 1346 and 1418 of the Italian Civil Code; Article 2(3) of Italian Law No 287/90.",
+  "keywords": [
+   "Competition",
+   "Article 101(2) TFEU",
+   "automatic nullity",
+   "binding effect of Commission decisions on national courts",
+   "Article 16(1) of Regulation 1/2003",
+   "Euribor manipulation",
+   "Euro Interest Rate Derivatives cartel",
+   "downstream (follow-on) contracts",
+   "restriction by object",
+   "scope of the infringement",
+   "mortgage loans",
+   "private enforcement"
+  ],
+  "summary": "A borrower whose 2005 mortgage loan carried a variable rate linked to Euribor sought a declaration that the rate clause was void, relying on the Commission's EIRD decisions, which found that several banks had manipulated pricing components linked to Euribor in the Euro Interest Rate Derivatives sector. The lender had not taken part in the cartel. Because the Italian Supreme Court was divided on the weight of those decisions, the Court of Appeal of Cagliari asked whether the manipulation was established for national courts and whether the cartel extended to every market using Euribor.\n\nThe Court held that the nullity under Article 101(2) TFEU covers only the provisions of the agreement that infringe Article 101(1) TFEU and does not extend to contracts concluded with third parties on a different market; the wider consequences are for national law. Under Article 16(1) of Regulation 1/2003, a Commission decision binds national courts only within the nature and the material, personal, temporal and territorial scope of the infringement it establishes. A by-object finding on the derivatives market says nothing about actual effects on Euribor, so the decisions cannot by themselves invalidate a loan clause that merely refers to Euribor. Key takeaway: follow-on claimants cannot use a Commission cartel decision to void downstream contracts with non-participants on other markets; the binding effect of a decision is limited to the infringement it actually finds."
+ },
+ {
+  "court": "General Court",
+  "case": "Case T-5/23 DEP",
+  "case_name": "Illumina v Commission",
+  "document_type": "Order",
+  "date": "2026-09-16",
+  "subject_areas": [
+   "Concentrations (merger control)"
+  ],
+  "proceeding": "Taxation of costs (Article 170 of the Rules of Procedure of the General Court) – recoverable costs fixed at EUR 26 100",
+  "referring_court_or_parties": "Applicant: Illumina, Inc. Defendant: European Commission.",
+  "legal_basis": "Articles 140(b) and 170(3) of the Rules of Procedure of the General Court; Article 8(5)(c) of Regulation (EC) No 139/2004 (EU Merger Regulation); Commission Decision C(2022) 7889 final of 28 October 2022 (M.10938 – Illumina/Grail, interim measures); Article 99(2)(b) of Regulation (EU, Euratom) 2024/2509.",
+  "keywords": [
+   "Competition",
+   "concentrations",
+   "Illumina/Grail",
+   "interim measures under Article 8(5)(c) EUMR",
+   "taxation of costs",
+   "recoverable costs",
+   "lawyers' fees",
+   "hourly rates",
+   "duplication of work",
+   "default interest"
+  ],
+  "summary": "Illumina challenged the Commission's 2022 interim measures decision in Illumina/Grail, adopted under Article 8(5)(c) of the Merger Regulation, which required it, among other things, to fund Grail as a separate entity. After the Court of Justice held that the Commission lacked jurisdiction over the deal (C-611/22 P and C-625/22 P), the Commission withdrew the decision and the General Court closed the case, ordering the Commission to pay Illumina's costs. Illumina claimed EUR 540 923 for the main proceedings and EUR 60 000 for the costs proceedings.\n\nThe General Court accepted that the case had significant economic interest (USD 621 million transferred to Grail) and was the first application of Article 8(5)(c), but found the legal questions of limited significance and largely repeated from parallel cases. Vague time sheets, overlapping work by several categories of lawyers, pre-litigation work and clerical tasks were not recoverable, and an average rate of about EUR 1 030 per hour was manifestly excessive. It allowed 50 hours at EUR 450 (EUR 22 500) plus EUR 3 600 for the costs application, with default interest. Key takeaway: in merger litigation the General Court caps recoverable fees strictly, treating rates above EUR 800 per hour as manifestly excessive and discounting work already done in the administrative procedure or in parallel cases."
+ },
+ {
+  "court": "Court of Justice",
+  "case": "Case C-285/25",
+  "case_name": "Lurdos",
+  "document_type": "Opinion",
+  "date": "2026-09-03",
+  "subject_areas": [
+   "Agreements, decisions and concerted practices (Article 101 TFEU)"
+  ],
+  "proceeding": "Reference for a preliminary ruling (Article 267 TFEU) – Opinion of Advocate General Kokott",
+  "referring_court_or_parties": "Referring court: Gyulai törvényszék (Gyula High Court, Hungary). Parties to the main proceedings: F-I. and Others v A-I. and Others.",
+  "legal_basis": "Article 101 TFEU; principle of effectiveness; Articles 10, 21 and 22 of Directive 2014/104/EU (Damages Directive); Article 267 TFEU; Commission Decision C(2016) 4673 final (AT.39824 – Trucks); Paragraph 326 of the former Hungarian Civil Code; Paragraph 88/T of the Hungarian Law on competition.",
+  "keywords": [
+   "Competition",
+   "Advocate General opinion",
+   "actions for damages",
+   "follow-on actions",
+   "limitation periods",
+   "Damages Directive 2014/104",
+   "temporal application of Article 10",
+   "principle of effectiveness",
+   "trucks cartel",
+   "contra legem interpretation",
+   "binding rulings of a supreme court",
+   "primacy of EU law"
+  ],
+  "summary": "Hungarian hauliers sued truck manufacturers for damages following the Commission's 2016 Trucks cartel decision; the infringement ended in 2011 and a summary of the decision was published in the Official Journal on 6 April 2017. Under the former Civil Code, as interpreted in a binding uniformity decision of the Hungarian Supreme Court, the five-year period had expired, but claimants had one more year from that publication to sue. The Gyula High Court asked whether this complies with Article 10 of the Damages Directive and Article 101 TFEU, and whether it may disregard the Supreme Court's binding interpretation.\n\nAG Kokott finds that Article 10 applies in time but cannot be given effect, since reading the national rule in conformity with it would be contra legem; only Article 101 TFEU and the principle of effectiveness are relevant. Those do not require the limitation period to be suspended until the Commission decision becomes final. A one-year period that starts only after the infringement has ended and the summary of the decision has been published does not make claims practically impossible or excessively difficult, subject to the referring court's review of the national procedural rules. In the alternative, she says a lower court cannot be bound by a supreme court ruling that is contrary to EU law. This is a proposal to the Court; the case is pending. Key takeaway: if followed, short national limitation periods for pre-Directive follow-on claims are acceptable as long as they run from publication of the Commission decision."
+ }
+]
