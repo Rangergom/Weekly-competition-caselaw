@@ -1,16 +1,46 @@
 ---
 name: competition-report
-description: Produce the competition case law report (by default for the last two weeks; any period or other custom scope on request) - a PDF with one entry per Court of Justice / General Court judgment or order in closed competition cases (Articles 101, 102 and 106 TFEU, merger control; State aid excluded) and per Advocate General opinion in such a case (court, case number and date, area, type of proceeding, referring court or parties, legal basis, keywords, short summary weighted towards competition law, EUR-Lex link). Use whenever the user asks for the competition report, the antitrust / cartel / abuse of dominance / merger case law report, or the CJEU / General Court competition rulings or AG opinions of the last two weeks, last week or any period.
+description: Produce the competition report (by default for the last two weeks; any period or other custom scope on request) - a PDF covering (1) Court of Justice / General Court judgments and orders in closed competition cases and Advocate General opinions in such cases (Articles 101, 102 and 106 TFEU, merger control; State aid excluded), (2) European Commission antitrust, cartel, merger and DMA decisions and steps announced in its press releases and Daily News, (3) Konkurransetilsynet (Norwegian Competition Authority) decisions and announced case outcomes, and (4) Samkeppniseftirlitið (Icelandic Competition Authority) decisions and opinions, Competition Appeals Committee rulings and court rulings - one entry each (authority or court, reference, date, area, type of proceeding, parties, legal basis, keywords, short summary, link), plus a table of routine merger clearances. Use whenever the user asks for the competition report, the antitrust / cartel / abuse of dominance / merger report, or the competition rulings, decisions or AG opinions of the EU courts, the Commission, Norway or Iceland for the last two weeks, last week or any period.
 ---
 
-# Competition case law report
+# Competition report
 
-This skill is the twin of the State aid case law report, for the rest of EU competition law:
-agreements and concerted practices (Article 101 TFEU), abuse of a dominant position (Article
-102 TFEU), merger control and public undertakings (Article 106 TFEU). It reproduces the
-InfoCuria search for those subject matters, adds the Advocate General opinions delivered in
-such cases, turns every document found into a report entry, then renders the PDF. Two scripts
-do the mechanical work; **you** do the legal reading and writing.
+This skill is the twin of the State aid case law report, for the rest of competition law:
+agreements and concerted practices (Article 101 TFEU / Article 53 EEA and the national
+equivalents), abuse of a dominant position (Article 102 TFEU / Article 54 EEA), merger control,
+public undertakings (Article 106 TFEU) and the Digital Markets Act. It covers four sources:
+
+| Section of the report | Source | Script |
+|---|---|---|
+| EU – Court of Justice, General Court, Advocate General opinions | InfoCuria | `fetch_cases.py` |
+| European Commission | press corner: press releases (IP) and Daily News (MEX) | `fetch_authorities.py` |
+| Norway – Konkurransetilsynet | decisions feed and news feed of konkurransetilsynet.no | `fetch_authorities.py` |
+| Iceland – Samkeppniseftirlitið, Competition Appeals Committee, courts | samkeppni.is (WordPress API, decision PDFs) | `fetch_authorities.py` |
+
+**Not covered** (the report says so in its coverage note): Konkurranseklagenemnda (the
+Norwegian Competition Appeals Board) - its website sits behind bot protection; never try to get
+round it. Norwegian court rulings - Lovdata is not used. Do not add either source.
+
+The scripts do the mechanical work; **you** do the legal reading, the deciding and the writing.
+
+## What goes in, and how
+
+| Kind of item | Treatment |
+|---|---|
+| EU court rulings (closed cases) and AG opinions | full entry (as before) |
+| Commission: cartel and antitrust decisions (fines, commitments), closures of investigations, statements of objections, openings of formal proceedings, Phase II / conditional / prohibited mergers, opinions on agreements (e.g. Article 210a CMO), DMA decisions | full entry, marked ‡ (based on the press release - the decision text is published much later or never) |
+| Commission: unconditional Phase 1 merger clearances (simplified procedure, or a short Daily News item; also an unconditional Phase 1 clearance with its own press release) | one row in the **Routine merger clearances** table |
+| Konkurransetilsynet: decisions (Vedtak V20xx-n, Avgjørelse A20xx-n) | full entry from the decision PDF |
+| Konkurransetilsynet: case outcomes announced by press release before the decision is published (fines, closures, merger interventions) | full entry, marked ‡; when the public decision appears later, write a new entry from it in that later report |
+| Samkeppniseftirlitið: decisions on infringements, conditional or prohibited mergers, Phase 2 mergers; opinions (álit); Competition Appeals Committee rulings; court rulings | full entry from the PDF |
+| Samkeppniseftirlitið: merger cleared in phase 1 without conditions ("lauk málinu án frekari rannsóknar á fyrsta fasa") | one row in the routine table (English description required) |
+| State aid, Foreign Subsidies Regulation, Digital Services Act, consultation responses / advocacy on draft laws, dawn raids, surveys, speeches, mergers still under review, old judgments added to an archive | not an entry; listed under **Checked and not included** (State aid only as a count) |
+
+Iceland publishes a decision for every merger, the Commission and Norway do not; the routine
+table keeps the routine Icelandic and Commission clearances visible without letting them crowd
+out the substantive cases.
+
+## EU courts (fetch_cases.py)
 
 Searches run (InfoCuria > Cases > Advanced search), both with Court = Court of Justice +
 General Court, document date in the period, and Subject matter = Competition, **every
@@ -54,9 +84,46 @@ Lurdos, AG Kokott). 16 - 29 November 2026: the subject searches return 1 ruling 
 FBSZ Egyesület v Commission); the sweep screens 61 other documents and proposes 3
 candidates (C-543/25, C-592/25 Aroma Obst, C-757/25 Fidelidade II).
 
-In the PDF, rulings come first (Court of Justice, then General Court), then a separate
-"Advocate General opinions" section. In these instructions "document" means a ruling or an
-opinion.
+## Authorities (fetch_authorities.py)
+
+- **Commission**: lists every press corner document of the period (newest first, 100 a page),
+  reads each press release (IP) and each Daily News (MEX) item through the press corner's
+  public `api/documents` endpoint (the same JSON the website loads; no key needed - never
+  extract or use any API key from the site's code), keeps the items tagged with the
+  Competition policy or with a competition title, and sorts them: State aid -> counted and
+  skipped; FSR, DSA, dawn raids, consultations -> `not_included.json`; unconditional Phase 1
+  merger clearances -> `routine.json`; the rest -> `entries/` (press-release entries, ‡). A
+  Daily News item that also has its own press release is taken once.
+- **Konkurransetilsynet**: decisions feed (`/feed/?post_type=decisions`, paged) -> each
+  decision page and its PDF -> `entries/` (Norwegian text); consultation responses
+  (høringsuttalelser) -> `not_included.json`; news items in the period that look like case
+  news -> `candidates/` (you decide).
+- **Samkeppniseftirlitið**: `wp-json/wp/v2/case` (decisions, opinions, appeal rulings,
+  consultation responses, reports) and `wp-json/wp/v2/verdict` (court rulings). The WordPress
+  date is the date the case page was created, **not** the decision date: the script reads
+  the decision number and date from the first lines of the PDF (appeal rulings: the
+  "Reykjavík, <date>" line at the end) and keeps a document if it was decided in the period,
+  or published in the period having been decided shortly before (the PDF marks this). Merger
+  pages without a PDF ("Til meðferðar") are pending -> `not_included.json`; phase-1 clearances
+  -> `routine.json`; consultation responses -> `not_included.json`; court rulings that are not
+  old archive additions -> `candidates/` (check the date of the ruling).
+
+Test: 4 November - 4 December 2026 gives, from the authorities, 7 Commission entries
+(AkzoNobel/Axalta conditional, fragrance cartel EUR 471.9m, PPC supplementary SO, Coca-Cola
+Europacific Partners opening, NS closure, Tohatsu closure, Bordeaux wine Article 210a opinion),
+34 Commission routine clearances (including UniCredit/Commerzbank and Deutsche
+Börse/Allfunds), 4 Norwegian news candidates (2 included: driving-school cartel fines,
+used-car investigation closed), 2 Icelandic entries (Appeals Committee 4/2025 Landsvirkjun;
+Opinion 1/2026 on central securities depositories), 7 Icelandic routine clearances and 3
+pending Icelandic mergers. The whole run takes about 3-4 minutes.
+
+## Layout of the PDF
+
+Page 1: introduction, a coverage note (what was checked per source, what was not), and a
+clickable list of all entries by section: EU Court of Justice, General Court, Advocate General
+opinions, European Commission, Norway, Iceland. Then one entry per item, then the **Routine
+merger clearances** table, then **Checked and not included**. In these instructions
+"document" means a ruling, opinion or decision.
 
 `SKILL_DIR` below means the folder containing this file
 (Claude Code: `.claude/skills/competition-report`; claude.ai: `/mnt/skills/user/competition-report`
@@ -64,7 +131,9 @@ or wherever the skill is mounted - check with `ls`).
 
 ## Hard rules
 
-1. **Include every ruling and every opinion the searches return.** Never drop one because it
+1. **Include every ruling and every opinion the searches return** (and every authority entry
+   the script puts in `entries/` - you may move an authority entry to the routine table or to
+   `not_included.json` only for a reason in the "What goes in" table, and you say so). Never drop one because it
    is short, procedural (costs orders "DEP", removals from the register, interveners' orders),
    only available in French or another language, or looks marginal, or because the case
    seems to be mainly about something other than competition law (cases under the general
@@ -76,7 +145,8 @@ or wherever the skill is mounted - check with `ls`).
    sur les prix)" -> "Groupama Asigurări (Exchange of price information)"). Party names and the
    original name of a national court stay as they are (add the English translation of a
    court's name in brackets as the Court itself does).
-3. **Say when you translated.** `text_language` records the language of the text the entry is
+3. **Say when you translated.** Norwegian (`NO`) and Icelandic (`IS`) texts are flagged the
+   same way as French ones: "Summarised by AI from the Norwegian text ...". `text_language` records the language of the text the entry is
    written from (the script takes English whenever InfoCuria has it). When it is not `EN`,
    the PDF flags the entry automatically: an amber language tag such as **[FR]** next to the
    document type in the page-1 list, with the legend "Entries marked [FR] (French) were
@@ -98,7 +168,16 @@ or wherever the skill is mounted - check with `ls`).
    read the whole text all the same, in parts. Do not invent facts, case numbers, fines or
    articles; everything must come from the text (or the pre-filled InfoCuria metadata). If you
    cite a case mentioned in the ruling, take its number from the ruling.
-6. Do not change the pre-filled metadata fields (`court`, `case`, `document_type`, `date`,
+6. **Press-release entries are marked ‡ and say so.** `press_only: true` makes the PDF print
+   the ‡ and the note "Based on the press release: the decision had not been published on the
+   date of this report". Write such an entry only from the press release; do not present
+   it as the decision's reasoning, and do not guess fines, articles or case numbers the
+   release does not give.
+7. **Authority dates.** `date` is the date of the decision (Iceland: from the PDF; Norway:
+   check the date of the decision in the text - `date_check` reminds you; press-release entries:
+   the date of the announcement). `published` is the publication date where it differs. Do not
+   replace the decision date with the publication date.
+8. Do not change the pre-filled metadata fields (`court`, `case`, `document_type`, `date`,
    `ecli`, `celex`, `case_status`, `advocate_general`, `subject_areas`, `text_language`, URLs) unless the full
    text shows they are wrong. For opinions check two of them against the first lines of the
    text: the InfoCuria metadata may list only the lead case of joined cases, and
@@ -123,6 +202,9 @@ one exists, and otherwise follow them when writing the entries or the report:
 | The user asks for ... | Do |
 |---|---|
 | another period | `--from YYYY-MM-DD --to YYYY-MM-DD`, `--weeks N` or `--last-week` |
+| EU courts only (the original report) | run only `fetch_cases.py`; the PDF then has the EU sections only |
+| authorities only, or some of them (e.g. "only Norway and Iceland", "only the Commission") | do not run `fetch_cases.py`; `fetch_authorities.py work/X --from ... --to ... --sources NCA,ICA` |
+| no routine clearances table | build normally after emptying `routine.json` (`[]`) and say so in the scope note |
 | one court only | `--courts CJ` or `--courts GC` |
 | only some areas (e.g. only mergers, only cartels) | `--areas CONC.MERG` / `--areas CONC.ENTE,CONC` (codes in the table above; the sweep still runs, keep only candidates in that area) |
 | no AG opinions | `--no-opinions` |
@@ -134,13 +216,18 @@ one exists, and otherwise follow them when writing the entries or the report:
 
 Whenever the scope differs from the default, pass a one-line scope note so the reader knows,
 e.g. `--note "Court of Justice only, mergers only, at the request of the merger unit."`
-(to `fetch_cases.py`, which stores it, or to `build_report.py`, which overrides it).
+(to `fetch_cases.py`, which stores it, or to `build_report.py`, which overrides it). The note
+appears in the coverage box on page 1.
 
 ### 2. Fetch
 ```bash
-python3 SKILL_DIR/scripts/fetch_cases.py                     # default: last two full weeks
+python3 SKILL_DIR/scripts/fetch_cases.py --out work/YYYY-MM-DD_YYYY-MM-DD   # default: last two full weeks
 python3 SKILL_DIR/scripts/fetch_cases.py --from YYYY-MM-DD --to YYYY-MM-DD --out work/YYYY-MM-DD_YYYY-MM-DD
+python3 SKILL_DIR/scripts/fetch_authorities.py work/YYYY-MM-DD_YYYY-MM-DD   # same folder; reads the period from cases.json
 ```
+Always use a fresh work folder per report (both scripts keep what an earlier run in the same
+folder wrote). `fetch_authorities.py --sources COM,NCA,ICA` limits the authorities;
+`--from/--to` give the period when `fetch_cases.py` was not run.
 (Standard library only. It queries `infocuriaws.curia.europa.eu` and, optionally,
 `publications.europa.eu` to see whether each ruling is already on EUR-Lex. It runs 10
 searches, one per subject code and document type, then the completeness sweep, with short
@@ -166,6 +253,16 @@ the report (it states that nothing was delivered). If the request keeps failing 
 network/403 error, wait a minute and rerun (entries already written are kept); if it still
 fails, stop and tell the user that the environment must allow `infocuriaws.curia.europa.eu`
 (and ideally `publications.europa.eu`).
+
+`fetch_authorities.py` prints one line per item and writes, into the same folder:
+`entries/COM_*.json`, `entries/NCA_*.json`, `entries/ICA_*.json` (skeletons with `source`,
+`body`, `ref`, `title` in the original language, `document_type`, `date`, `url`, `pdf_url`,
+`text_language`, `press_only`), `candidates/` (NCA news, ICA court rulings and reports),
+`routine.json`, `not_included.json`, `authorities.json` (counts for the coverage note),
+`text/` and `pdf/`. It also needs `ec.europa.eu`, `konkurransetilsynet.no` and
+`www.samkeppni.is`. If one source cannot be reached the others still run and the coverage note
+says "not checked - the website could not be reached"; tell the user. Decision PDFs are
+converted with `pdftotext` (or `pypdf`); if neither is available, read the PDF in `pdf/`.
 
 ### 2b. Decide on the completeness-check candidates
 The sweep over-includes on purpose; most candidates are false alarms ("dominant position" of
@@ -207,6 +304,41 @@ cross-check: search it for competition judgments, orders and opinions of the per
 Tell the user, in the chat, which candidates you included and which you excluded, with a few
 words on why for each.
 
+**Excluded candidates stay in `candidates/`** with a short English `exclusion_reason`
+(e.g. "State aid - belongs in the State aid report"); give each an English `case_name` too
+(translate French InfoCuria names). The report lists them under "Checked and not included",
+and the build refuses while a candidate has neither been moved nor given a reason.
+
+### 2c. Authorities: candidates, routine table, not included
+1. **`candidates/` from the authorities.** For each NCA news item: read the text. Include it
+   (move it to `entries/`, delete `found_by` and `exclusion_reason`, give it a short `ref`
+   such as "Driving schools, Kristiansund" or the case number if the release gives one, and
+   a `document_type` such as "Infringement decision – fines", "Investigation closed",
+   "Merger – intervention") when it announces a case outcome or a formal step (fine, closure,
+   prohibition, conditions, commitments, statement of objections); exclude it with an
+   `exclusion_reason` and an English `title_en` when it is a dawn raid, a survey, a
+   consultation, an event or general news. If the same case also has a decision document in
+   `entries/` in this period, exclude the news item ("covered by the decision entry"). For
+   each ICA court ruling: find the date of the ruling in the text; include it only if that
+   date is in the period (or it was published in the period and is recent - say so),
+   otherwise exclude it ("ruling of <date>, added to the archive").
+2. **Check the automatic sorting.** Glance at every entry the script created and every row
+   of `routine.json`. Move a Commission or Icelandic merger from the routine table to a full
+   entry if the text shows conditions, a Phase II investigation, a prohibition or a novel
+   point (write a skeleton by copying the fields of a neighbouring entry), and the other way
+   round for an entry that is a plain unconditional clearance. Also move a Commission
+   entry to `not_included.json` if it is not about competition law (the keyword filter can
+   catch e.g. a "competitiveness" item).
+3. **`routine.json`**: every Icelandic row needs `title_en`, a short English description of
+   the transaction from the PDF's summary box, e.g. "Acquisition of Phoenix Seafood ehf. by
+   Eðalfang ehf." (keep company names as they are, translate the rest). Commission rows are
+   already in English. Read the first page of each Icelandic decision to confirm it was cleared
+   in phase 1 without conditions.
+4. **`not_included.json`**: every Norwegian and Icelandic item needs `title_en`; check that
+   the `reason` is right. Add anything else you saw and left out.
+
+Tell the user, in the chat, what you moved and why.
+
 ### 3. Write each entry
 For every file in `entries/`, read the whole matching `text/` file, then fill in these
 fields in the JSON (keep it valid JSON - edit with a small Python snippet or the Edit tool):
@@ -221,7 +353,9 @@ fields in the JSON (keep it valid JSON - edit with a small Python snippet or the
 | `summary` | **Short**: about 100-200 words (procedural orders 60-130), two paragraphs separated by a blank line. Paragraph 1: the conduct or transaction, the decision or national proceedings, and the question or claim (mention the fine where relevant). Paragraph 2: what the Court held and why, then one closing sentence starting "Key takeaway:" with the point that matters for competition practice (weight the summary towards competition law; for EEA relevance you may mention the EEA equivalent, e.g. Article 53 or 54 EEA, where natural). Plain prose, no bullet points, no markdown. |
 
 Look at `SKILL_DIR/reference/example_entries.json` for the expected style and length (it
-contains a preliminary ruling, a costs order in a merger case and one opinion).
+contains a preliminary ruling, a costs order in a merger case and one opinion), and at
+`SKILL_DIR/reference/example_authority_entries.json` for a Commission press-release entry,
+a Norwegian press-release entry and an Icelandic appeal ruling.
 
 **Advocate General opinions** get the same fields, the same length and the same care, adapted
 as follows:
@@ -235,6 +369,24 @@ as follows:
 | `summary` | Paragraph 1: the conduct or transaction, the facts and the question or claim. Paragraph 2: what the Advocate General proposes and why (his or her reasoning on the competition points), then the closing "Key takeaway:" sentence. Make clear that this is a proposal to the Court, not the Court's ruling, and that the case is still pending where that is so. |
 | `advocate_general` | Pre-filled; check it (Hard rule 6). |
 
+**Authority entries** (`source` COM, NCA or ICA) use these fields:
+
+| Field | What to write |
+|---|---|
+| `case_name` | Short English name: "Fragrances cartel (Firmenich, Givaudan, IFF)", "AkzoNobel / Axalta", "Landsvirkjun v Icelandic Competition Authority". Translate Icelandic and Norwegian titles; keep company names. |
+| `ref` | Case number where there is one: AT.xxxxx / M.xxxxx / DMA.xxxxx (the script takes it from the text; check it), V2026-n, "Decision 38/2026", "Case 4/2025"; otherwise the press release number or a short label. |
+| `document_type` | e.g. "Cartel decision – fines (settlement)", "Merger decision – conditional clearance (Phase I)", "Supplementary Statement of Objections", "Opening of formal proceedings", "Closure of preliminary investigation", "Infringement decision – fines", "Ruling", "Opinion". |
+| `subject_areas` | List: "Agreements, decisions and concerted practices (Article 101 TFEU)", "Abuse of a dominant position (Article 102 TFEU)", "Merger control", "Digital Markets Act"; for Norway and Iceland name the national provision and its EEA counterpart, e.g. "Restrictive agreements (Section 10 Competition Act / Article 53 EEA)", "Abuse of a dominant position (Article 11 Competition Act / Article 54 EEA)". |
+| `proceeding` | Type and outcome in one line, e.g. "Merger control (EU Merger Regulation) – cleared in Phase I subject to commitments", "Administrative appeal against decision No 29/2025 – decision annulled and case remitted". |
+| `referring_court_or_parties` | The undertakings concerned (with the fine per undertaking where given), notifying parties, appellant and respondent, complainant. |
+| `legal_basis` | As for rulings: Treaty and EEA articles, Regulation 1/2003, EUMR, guidelines and notices, national provisions (Norwegian Competition Act sections, Icelandic Competition Act No 44/2005 articles). |
+| `keywords` | 6-14, starting with "Competition". |
+| `summary` | Same length and shape as for rulings: paragraph 1 the conduct or transaction and the procedure, paragraph 2 the outcome and the reasons, then "Key takeaway:". For ‡ entries, write only what the release says (it is fine to say "according to the press release"). |
+
+Read the whole text: for decisions the PDF in `text/`, for ‡ entries the press release in
+`text/` (it is short). Iceland and Norway: summarise from the Icelandic or Norwegian text
+(the PDF flags this automatically).
+
 If there are more than about 6 documents and you can run subagents (Claude Code `Agent`
 tool), give each subagent a few entry files with these instructions and have it write the
 files directly; then review every entry yourself for consistency. Long Commission-decision
@@ -246,7 +398,10 @@ python3 SKILL_DIR/scripts/build_report.py work/YYYY-MM-DD_YYYY-MM-DD
 ```
 (installs `reportlab` with pip if missing). The script refuses to build if a field is empty
 or a field looks non-English; fix the entries and rerun. It writes
-`work/.../Competition_case_law_<from>_<to>.pdf`.
+`work/.../Competition_report_<from>_<to>.pdf`. If `authorities.json` is absent (only
+`fetch_cases.py` was run), the report covers the EU courts only, as the original EU report did.
+It also refuses while a candidate is undecided, an Icelandic routine row or a Norwegian or
+Icelandic excluded item has no `title_en`, or a `not_included` item has no reason.
 
 The first page lists every entry; a click anywhere on a row jumps to that entry, and each
 entry ends with a "Back to the list of cases" link. Entries written from a non-English text carry the amber
@@ -255,7 +410,7 @@ are marked with * in the list and with a note in the entry, and the introduction
 documents were screened and how many were added.
 
 Check the result: the number of entries equals the number of rulings plus opinions found in
-step 2 plus the candidates you included; optionally render a page with
+step 2, plus the authority entries, plus the candidates you included; optionally render a page with
 `pdftoppm -r 60 -png -f 1 -l 2 file.pdf /tmp/p` and look at it.
 
 ### 5. Deliver
@@ -263,9 +418,10 @@ step 2 plus the candidates you included; optionally render a page with
   (`Add competition case law report <from> - <to>`) and push to the current branch, then give
   the user the path. Do not commit `work/`.
 - **claude.ai:** copy the PDF to `/mnt/user-data/outputs/` and share it.
-Finish with a short list of the rulings and opinions (case number, name, one line each) in
-the chat, then the outcome of the completeness check (candidates included and excluded, with
-the reason).
+Finish with a short list of the entries (reference, name, one line each) in the chat, grouped
+by source, the number of routine clearances, then the outcome of the completeness check and
+of the authority candidates (included and excluded, with the reason), and anything the
+coverage note says was not checked.
 
 ## Notes
 - Same-day rulings: the full text is sometimes published a little later than the metadata;
