@@ -2,17 +2,23 @@
 """Render the entries (filled in by the AI) into the competition report PDF.
 
 Sections: EU Court of Justice, General Court, Advocate General opinions, European Commission,
-Konkurransetilsynet (Norway), Samkeppniseftirlitið (Iceland); then the routine merger clearances
-table and "Checked and not included". Without authorities.json (fetch_authorities.py not run)
-the report covers the EU courts only, as before.
+Konkurransetilsynet (Norway), Samkeppniseftirlitið (Iceland); then the "Routine merger
+clearances" table and the "Other developments" table, each on a new page. Without
+authorities.json (fetch_authorities.py not run) the report covers the EU courts only.
+
+By default European Commission merger items are left out (entries and routine rows) and page 1
+says so; --with-commission-mergers puts them back.
+
+How the report was made (sources checked, completeness check, candidates and exclusions) is not
+printed: it stays in the work folder (cases.json, completeness.json, candidates/,
+not_included.json, authorities.json) and is summarised on the console for the chat.
 
 Usage:
-  python3 build_report.py work/2026-11-16_2026-11-29 [-o report.pdf] [--draft]
+  python3 build_report.py work/2026-11-04_2026-12-04 [-o report.pdf] [--draft] [--with-commission-mergers]
 
-Reads from <workdir>: cases.json and/or authorities.json, entries/*.json, candidates/*.json
-(each left there needs an exclusion_reason), routine.json, not_included.json.
-Refuses to build if an entry still has an empty analytical field, a routine row has no
-English description, a candidate is undecided, or report text looks non-English, unless --draft.
+Refuses to build if an entry still has an empty analytical field, a routine row or an
+other.json row lacks its English text, a candidate is undecided, or report text looks
+non-English (or mentions database classification), unless --draft.
 """
 
 import argparse
@@ -38,7 +44,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import (CondPageBreak, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table,
+from reportlab.platypus import (CondPageBreak, PageBreak, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table,
                                 TableStyle)
 
 REQUIRED = ["proceeding", "referring_court_or_parties", "legal_basis", "keywords", "summary"]
@@ -53,6 +59,9 @@ FOREIGN = re.compile(r"\b(le|la|les|des|du|une|aux|est|sont|arrêt|ordonnance|re
                      r"og|ikke|ekki|samruni|samruna|kaup|vedtak|avgjørelse|ákvörðun|úrskurður|gegn|"
                      r"konkurranseloven|samkeppnislaga|overtredelsesgebyr|foretakssammenslutning)\b",
                      re.IGNORECASE)
+
+
+CLASSIFICATION = re.compile(r"InfoCuria|classif(ied|ies|ication) (it )?(under|as)|subject[- ]matter heading", re.I)
 
 
 def language_problems(e):
@@ -71,6 +80,7 @@ NAVY = colors.HexColor("#1F3864")
 LINK = colors.HexColor("#2E74B5")
 GRID = colors.HexColor("#9AA5B1")
 LABEL_BG = colors.HexColor("#EEF2F7")
+SEC_BG = colors.HexColor("#D3DEEC")
 MUTED = colors.HexColor("#5B6573")
 CJ = colors.HexColor("#8B1E3F")   # Court of Justice accent (InfoCuria uses red)
 GC = colors.HexColor("#1F4E79")   # General Court accent (InfoCuria uses blue)
@@ -251,6 +261,21 @@ def check(data):
         if not c.get("exclusion_reason"):
             problems.append(f"candidate {c.get('case') or c.get('title') or c.get('id')}: undecided - move it to "
                             "entries/ or give an exclusion_reason")
+    for o in data.get("other") or []:
+        for f in ("title_en", "note"):
+            if not o.get(f):
+                problems.append(f"other.json item {o.get('title') or o.get('title_en')}: {f} is empty")
+        if o.get("title_en") and FOREIGN.search(o["title_en"]) and o.get("source") != "COM":
+            problems.append(f"other.json item {o.get('title_en')}: title_en looks non-English")
+        if len(FOREIGN.findall(o.get("note") or "")) >= 3:
+            problems.append(f"other.json item {o.get('title_en')}: note looks non-English")
+        for f in ("source", "kind", "date", "url"):
+            if not o.get(f):
+                problems.append(f"other.json item {o.get('title_en') or o.get('title')}: {f} is empty")
+    for e in data["entries"]:
+        if CLASSIFICATION.search(" ".join(str(e.get(f) or "") for f in ("summary", "proceeding", "keywords"))):
+            problems.append(f"{ref_of(e) or e.get('id')}: talks about database classification (InfoCuria) - "
+                            "explain the competition relevance instead")
     for x in data["not_included"]:
         if not x.get("reason"):
             problems.append(f"not_included item {x.get('title')}: reason is empty")
@@ -259,64 +284,61 @@ def check(data):
     return problems
 
 
-# -------------------------------------------------------------------------- coverage note
+# -------------------------------------------------------------------------- console summary
 
-def coverage_note(data):
-    d0, d1 = data["period_from"], data["period_to"]
-    auth = data.get("authorities")
-    lines = [f"<b>Sources checked for {period_label(d0, d1)}</b>"]
-    if data.get("eu", True):
-        sweep = data.get("sweep") or {}
-        line = ("• <b>EU courts</b>: InfoCuria search of all competition subject headings (State aid excluded) – "
-                "Court of Justice and General Court rulings in closed cases and all Advocate General opinions.")
-        if sweep.get("documents_checked") is not None:
-            flagged = len(sweep.get("candidates") or [])
-            added = sum(1 for e in data["entries"] if e.get("found_by") == "completeness check")
-            line += (f" Completeness check: all {sweep['documents_checked']} documents of the two Courts in the "
-                     f"period were screened; {s_(flagged, 'document')} flagged and read, {added} added.")
-        lines.append(line)
-    else:
-        lines.append("• <b>EU courts</b>: not covered in this report.")
-    if auth is not None:
-        src = auth.get("sources") or {}
+def workfolder_summary(data):
+    """How the report was made - for the chat, not for the PDF."""
+    lines = []
+    sweep = data.get("sweep") or {}
+    if data.get("eu", True) and sweep.get("documents_checked") is not None:
+        added = sum(1 for e in data["entries"] if e.get("found_by") == "completeness check")
+        lines.append(f"EU completeness check: {sweep['documents_checked']} documents screened, "
+                     f"{len(sweep.get('candidates') or [])} flagged, {added} added.")
+    for k, c in ((data.get("authorities") or {}).get("sources") or {}).items():
+        if not c.get("ok"):
+            lines.append(f"{SOURCE_NAMES.get(k, k)}: NOT CHECKED - {c.get('error', '')}")
+        else:
+            lines.append(f"{SOURCE_NAMES.get(k, k)}: " + ", ".join(f"{a.replace('_', ' ')} {b}" for a, b in c.items()
+                                                                  if a != "ok"))
+    for c in data["candidates"]:
+        lines.append(f"  excluded candidate: {ref_of(c) or ''} {c.get('case_name') or c.get('title_en') or c.get('title')}"
+                     f" - {c.get('exclusion_reason') or 'UNDECIDED'}")
+    mergers = [x for x in data["not_included"] if "Commission merger" in (x.get("reason") or "")]
+    if mergers:
+        lines.append(f"  not included [COM]: {len(mergers)} Commission merger items (version without Commission "
+                     f"mergers), e.g. " + ", ".join((x.get("ref") or "") for x in mergers[:5]))
+    for x in data["not_included"]:
+        if x in mergers:
+            continue
+        lines.append(f"  not included [{x['source']}]: {x.get('ref') or ''} {x.get('title_en') or x.get('title')}"
+                     f" - {x.get('reason')}")
+    return "\n".join(lines)
 
-        def unreachable(k, name):
-            c = src.get(k)
-            if c is None:
-                return f"• <b>{name}</b>: not covered in this report."
-            if not c.get("ok"):
-                return f"• <b>{name}</b>: <b>not checked</b> – the website could not be reached ({escape(c.get('error', ''))})."
-            return None
-        c = src.get("COM") or {}
-        lines.append(unreachable("COM", "European Commission") or
-                     f"• <b>European Commission</b>: all {c.get('documents', 0)} press corner documents of the period "
-                     f"({c.get('press_releases', 0)} press releases, {c.get('daily_news', 0)} Daily News) screened. "
-                     "State aid, Foreign Subsidies Regulation and Digital Services Act items are left out. Commission "
-                     "decisions are published weeks or months after the announcement, so these entries are based on "
-                     "the press release (‡).")
-        c = src.get("NCA") or {}
-        lines.append(unreachable("NCA", "Konkurransetilsynet") or
-                     f"• <b>Konkurransetilsynet</b>: decisions feed and news. {s_(c.get('decision_documents', 0), 'decision document')} "
-                     "published in the period; case outcomes announced only by press release are marked ‡ (the "
-                     "public version of a decision usually follows later).")
-        lines.append("• <b>Not covered (Norway)</b>: Konkurranseklagenemnda (Competition Appeals Board) – its website "
-                     "blocks automated access, so its decisions cannot be checked; Norwegian court rulings.")
-        c = src.get("ICA") or {}
-        lines.append(unreachable("ICA", "Samkeppniseftirlitið") or
-                     "• <b>Samkeppniseftirlitið</b>: all decisions, opinions, Competition Appeals Committee rulings and "
-                     "court rulings published in the period"
-                     + (f"; {s_(c.get('pending', 0), 'merger')} still under review on the date of the report"
-                        if c.get("pending") else "") + ".")
-    if data.get("note"):
-        lines.append(f"• <b>Scope</b>: {escape(data['note'])}")
-    return "<br/>".join(lines)
+
+def is_com_merger(e):
+    """A European Commission merger item (left out unless --with-commission-mergers)."""
+    if e.get("source") != "COM":
+        return False
+    areas = e.get("subject_areas") or []
+    areas = " ".join(areas) if isinstance(areas, list) else str(areas)
+    return bool(re.match(r"M\.\d", e.get("ref") or "") or "Merger control" in areas
+                or re.search(r"\bmerger\b", e.get("document_type") or "", re.I))
 
 
 # -------------------------------------------------------------------------- build
 
-def build(data, out, draft=False, prepared_for=None):
-    entries, routine, cands, notinc = data["entries"], data["routine"], data["candidates"], data["not_included"]
+def build(data, out, draft=False, prepared_for=None, with_com_mergers=False):
     multi = data.get("authorities") is not None
+    no_com_mergers = multi and not with_com_mergers and "COM" in ((data["authorities"] or {}).get("sources") or {})
+    if not with_com_mergers:
+        dropped = [ref_of(e) for e in data["entries"] if is_com_merger(e)]
+        dropped += [r["ref"] for r in data["routine"] if r["source"] == "COM"]
+        if dropped:
+            print("Left out (Commission mergers): " + ", ".join(dropped))
+        data["entries"] = [e for e in data["entries"] if not is_com_merger(e)]
+        data["routine"] = [r for r in data["routine"] if r["source"] != "COM"]
+        data["other"] = [o for o in data.get("other") or [] if not (o["source"] == "COM" and "merger" in o["kind"].lower())]
+    entries, routine, cands = data["entries"], data["routine"], data["candidates"]
     problems = check(data)
     if problems and not draft:
         sys.exit("Entries are not ready:\n  " + "\n  ".join(problems)
@@ -340,6 +362,7 @@ def build(data, out, draft=False, prepared_for=None):
         "label": P("label", font=B, fontSize=9.5, leading=12.6),
         "cell": P("cell", fontSize=9.5, leading=12.6, alignment=TA_LEFT),
         "tcell": P("tcell", fontSize=8.8, leading=11.2),
+        "sechead": P("sechead", font=B, fontSize=10, leading=13, textColor=NAVY),
         "thead": P("thead", font=B, fontSize=8.8, leading=11.2, textColor=colors.white),
     }
     d0, d1 = data["period_from"], data["period_to"]
@@ -392,6 +415,11 @@ def build(data, out, draft=False, prepared_for=None):
                 bits = ([f"{nc} by the Commission"] if nc else []) + ([f"{ni} by Samkeppniseftirlitið"] if ni else [])
                 intro += (f" In addition, {s_(len(routine), 'routine merger clearance')} ({' and '.join(bits)}) "
                           'are listed in a <a href="#routine" color="#2E74B5"><u>table at the end</u></a>.')
+            if data.get("other"):
+                ks = list(dict.fromkeys(o["kind"].lower() for o in data["other"]))
+                ks = ks[0] if len(ks) == 1 else ", ".join(ks[:-1]) + " and " + ks[-1]
+                intro += (f' Other items of the period ({ks}) are listed under '
+                          '<a href="#other" color="#2E74B5"><u>Other developments</u></a>.')
         else:
             rulings = [e for e in entries if e["document_type"] != "Opinion"]
             n_op = cnt["AG"]
@@ -407,7 +435,12 @@ def build(data, out, draft=False, prepared_for=None):
                       else ", and no Advocate General opinion was delivered in a competition case.")
         story.append(Paragraph('<a name="overview"/>' + intro, st["body"]))
         story.append(Spacer(1, 6))
-        story.append(Paragraph(coverage_note(data), st["note"]))
+        if no_com_mergers:
+            story.append(Paragraph("This version does not cover European Commission merger decisions.", st["body"]))
+            story.append(Spacer(1, 6))
+        if data.get("note"):   # a custom scope, e.g. "Court of Justice only, at the request of ..."
+            story.append(Paragraph(escape(data["note"]), st["body"]))
+            story.append(Spacer(1, 6))
 
         # ---- overview table
         rows = [[Paragraph(h, st["thead"]) for h in ("Source", "Reference", "Name", "Document", "Date")]]
@@ -417,7 +450,7 @@ def build(data, out, draft=False, prepared_for=None):
             if not items and not multi:
                 continue
             sec_rows.append(len(rows))
-            rows.append([Paragraph(f"<b>{escape(title)}</b>", st["tcell"]), "", "", "", ""])
+            rows.append([Paragraph(escape(title), st["sechead"]), "", "", "", ""])
             if not items:
                 empty_rows.append(len(rows))
                 rows.append([Paragraph("–", st["tcell"]),
@@ -427,17 +460,42 @@ def build(data, out, draft=False, prepared_for=None):
                 def lk(text, color="#1A1A1A", i=i):
                     return Paragraph(f'<a href="#e{i}" color="{color}">{text}</a>', st["tcell"])
                 doc = "AG Opinion" if section_of(e) == "AG" else e["document_type"].split(" – ")[0]
-                mark = (" *" if e.get("found_by") == "completeness check" else "") + (" ‡" if e.get("press_only") else "")
+                mark = (" ‡" if e.get("press_only") else "")
                 rows.append([lk(abbr(e)), lk(f"<u>{escape(ref_of(e))}</u>", "#2E74B5"),
                              lk(escape(e.get("case_name") or "") + mark),
                              lk(escape(doc) + (f' <font color="#9A5B00"><b>[{translated(e)}]</b></font>'
                                                if translated(e) else "")),
                              lk(nice_date(e["date"]))])
+        if routine:
+            nc = sum(1 for r in routine if r["source"] == "COM")
+            ni = sum(1 for r in routine if r["source"] == "ICA")
+            bits = ([f"{nc} European Commission"] if nc else []) + ([f"{ni} Iceland"] if ni else [])
+            sec_rows.append(len(rows))
+            rows.append([Paragraph('<a href="#routine" color="#1F3864">Routine merger clearances</a>',
+                                   st["sechead"]), "", "", "", ""])
+            empty_rows.append(len(rows))
+            rows.append([Paragraph('<a href="#routine" color="#1A1A1A">' + " / ".join((["COM"] if nc else []) + (["ICA"] if ni else [])) + '</a>', st["tcell"]),
+                         Paragraph(f'<a href="#routine" color="#2E74B5"><u>Go to the table of {len(routine)} '
+                                   f'routine merger clearances</u></a> ({", ".join(bits)})', st["tcell"]),
+                         "", "", ""])
+        other = data.get("other") or []
+        if other:
+            srcs = [x for x in ("COM", "NCA", "ICA") if any(o["source"] == x for o in other)]
+            sec_rows.append(len(rows))
+            rows.append([Paragraph('<a href="#other" color="#1F3864">Other developments</a>',
+                                   st["sechead"]), "", "", "", ""])
+            empty_rows.append(len(rows))
+            kinds = list(dict.fromkeys(o["kind"].lower() for o in other))
+            rows.append([Paragraph('<a href="#other" color="#1A1A1A">' + " / ".join(srcs) + '</a>', st["tcell"]),
+                         Paragraph(f'<a href="#other" color="#2E74B5"><u>Go to the table of {len(other)} other '
+                                   f'developments</u></a> ({", ".join(kinds)})', st["tcell"]), "", "", ""])
         if len(rows) > 1:
             t = Table(rows, colWidths=[17 * mm, 33 * mm, 64 * mm, 30 * mm, 26 * mm], repeatRows=1)
             t.setStyle(table_style(
-                [c for r in sec_rows for c in (("SPAN", (0, r), (-1, r)), ("BACKGROUND", (0, r), (-1, r), LABEL_BG),
-                                               ("TOPPADDING", (0, r), (-1, r), 6))]
+                [c for r in sec_rows for c in (("SPAN", (0, r), (-1, r)), ("BACKGROUND", (0, r), (-1, r), SEC_BG),
+                                               ("LINEABOVE", (0, r), (-1, r), 1.2, NAVY),
+                                               ("TOPPADDING", (0, r), (-1, r), 5),
+                                               ("BOTTOMPADDING", (0, r), (-1, r), 5))]
                 + [("SPAN", (1, r), (-1, r)) for r in empty_rows]))
             story += [t, Spacer(1, 4)]
         else:
@@ -451,8 +509,6 @@ def build(data, out, draft=False, prepared_for=None):
                 f"Entries marked {marks} were summarised by AI from the original-language text, because no English "
                 f"version was available on {nice_date(checked)}. They are not official translations.", st["small"]))
         legend = ["Click a row to go to the entry"]
-        if any(e.get("found_by") == "completeness check" for e in entries):
-            legend.append("* = added by the completeness check (not classified under competition in InfoCuria)")
         if any(e.get("press_only") for e in entries):
             legend.append("‡ = based on the press release; the decision itself had not been published on the date "
                           "of the report")
@@ -484,6 +540,7 @@ def build(data, out, draft=False, prepared_for=None):
 
         # ---- routine merger clearances
         if routine:
+            story.append(PageBreak())
             story.append(Paragraph('<a name="routine"/>Routine merger clearances', st["h2"]))
             story.append(Paragraph("Mergers cleared without conditions and without an in-depth investigation. One "
                                    "line each; the link opens the announcement or the decision.", st["small"]))
@@ -517,36 +574,38 @@ def build(data, out, draft=False, prepared_for=None):
                                    st["small"]))
             story.append(Spacer(1, 16))
 
-        # ---- checked and not included
-        excl = []
-        for c in cands:
-            if is_eu(c):
-                excl.append(("EU", f"{ref_of(c)} <i>{escape(c.get('case_name') or '')}</i>, "
-                                   f"{escape('Opinion' if c.get('document_type') == 'Opinion' else c.get('document_type', ''))}"
-                                   f", {nice_date(c['date'])}", c.get("exclusion_reason") or ""))
-            else:
-                excl.append((c["source"], f"{escape(c.get('ref') or '')} {escape(c.get('title_en') or c.get('title') or '')}"
-                             + (f", {nice_date(c['date'])}" if c.get("date") else ""), c.get("exclusion_reason") or ""))
-        for x in notinc:
-            excl.append((x["source"], (f"{escape(x['ref'])} " if x.get("ref") else "")
-                         + escape(x.get("title_en") or x.get("title") or "")
-                         + (f", {nice_date(x['date'])}" if x.get("date") else ""), x.get("reason") or ""))
-        if excl:
-            flow = [Paragraph("Checked and not included", st["h2"])]
-            names = {"EU": "EU courts (completeness check)", "COM": "European Commission", "NCA": "Norway",
-                     "ICA": "Iceland"}
-            for src in ("EU", "COM", "NCA", "ICA"):
-                xs = [x for x in excl if x[0] == src]
-                if xs:
-                    flow.append(Paragraph(f"<b>{names[src]}</b><br/>" + "<br/>".join(
-                        f"• {t} – {escape(r)}" for _, t, r in xs), st["body"]))
-                    flow.append(Spacer(1, 6))
-            if multi and (data.get("authorities") or {}).get("sources", {}).get("COM", {}).get("state_aid_items_skipped"):
-                n = data["authorities"]["sources"]["COM"]["state_aid_items_skipped"]
-                flow.append(Paragraph(f"Not listed: {s_(n, 'Commission State aid item')} (covered by the State aid "
-                                      "report).", st["small"]))
-            story.append(KeepTogether(flow[:3]))
-            story += flow[3:]
+        # ---- other developments
+        other = data.get("other") or []
+        if other:
+            story.append(PageBreak())
+            story.append(Paragraph('<a name="other"/>Other developments', st["h2"]))
+            story.append(Paragraph("Mergers still under review, comments on draft legislation, studies and similar items of the "
+                                   "period. These are not decisions; one line each, the link "
+                                   "opens the source.", st["small"]))
+            story.append(Spacer(1, 4))
+            for src, title in (("COM", "European Commission"), ("NCA", "Konkurransetilsynet (Norway)"),
+                               ("ICA", "Samkeppniseftirlitið (Iceland)")):
+                os_ = [o for o in other if o["source"] == src]
+                if not os_:
+                    continue
+                story.append(Paragraph(f"{escape(title)} – {len(os_)}", st["h3"]))
+                rows = [[Paragraph(h, st["thead"]) for h in ("Type", "Item", "Status / content", "Date")]]
+                for o in os_:
+                    rows.append([Paragraph(escape(o["kind"]), st["tcell"]),
+                                 Paragraph(f'<a href="{escape(o["url"])}" color="#2E74B5"><u>{escape(o["title_en"])}</u></a>',
+                                           st["tcell"]),
+                                 Paragraph(escape(o.get("note") or ""), st["tcell"]),
+                                 Paragraph(short_date(o["date"]), st["tcell"])])
+                t = Table(rows, colWidths=[28 * mm, 58 * mm, 64 * mm, 20 * mm], repeatRows=1)
+                t.setStyle(table_style())
+                story += [t, Spacer(1, 4)]
+            if any(o["source"] in ("NCA", "ICA") for o in other):
+                story.append(Paragraph("Norwegian and Icelandic items summarised and translated by AI; not official "
+                                       "translations.", st["small"]))
+            story.append(Paragraph('<a href="#overview" color="#5B6573"><u>↑ Back to the list of cases</u></a>',
+                                   st["small"]))
+            story.append(Spacer(1, 16))
+
         return story
 
     def entry_flowables(i, e):
@@ -564,8 +623,7 @@ def build(data, out, draft=False, prepared_for=None):
                      f'Date of {kind}: {nice_date(e["date"])}<br/>'
                      + (f'Case status: {"pending" if e.get("case_status") == "pending" else "closed"}<br/>' if is_op else "")
                      + f'<font size="8.5" color="#5B6573">{escape(e.get("ecli") or "")}</font>'
-                     + ('<br/><font size="8.5" color="#8B1E3F">Added by the completeness check: not classified under '
-                        'competition in InfoCuria.</font>' if e.get("found_by") == "completeness check" else ""))
+                     )
             label = "Court, Advocate General, case no, date of opinion" if is_op else "Court, case no, date of judgment"
             link = (f'<a href="{escape(url)}" color="#2E74B5"><u>Open on EUR-Lex</u></a>'
                     f' <font size="8.5" color="#5B6573">(CELEX {escape(e.get("celex") or "")})</font>')
@@ -659,10 +717,12 @@ def build(data, out, draft=False, prepared_for=None):
     make_doc(io.BytesIO()).build(make_story(), onFirstPage=count, onLaterPages=count)
     paint = footer_painter(footer, R, counter["n"])
     make_doc(out).build(make_story(), onFirstPage=paint, onLaterPages=paint)
+    print("\nRecorded in the work folder, not printed:\n" + workfolder_summary(data))
     if problems:
         print("DRAFT - incomplete entries:\n  " + "\n  ".join(problems), file=sys.stderr)
     print(f"Wrote {out} ({len(entries)} entr{'y' if len(entries) == 1 else 'ies'}, "
-          f"{len(routine)} routine clearances, {counter['n']} pages)")
+          f"{len(routine)} routine clearances, {len(data.get('other') or [])} other developments, "
+          f"{counter['n']} pages)")
 
 
 # -------------------------------------------------------------------------- load
@@ -710,6 +770,7 @@ def load(workdir):
             print("WARNING: documents found by the search have no entry file: " + ", ".join(missing), file=sys.stderr)
     return {"period_from": base["period_from"], "period_to": base["period_to"], "entries": entries,
             "routine": read_json(os.path.join(workdir, "routine.json"), []),
+            "other": read_json(os.path.join(workdir, "other.json"), []),
             "not_included": read_json(os.path.join(workdir, "not_included.json"), []),
             "candidates": read_json_dir(os.path.join(workdir, "candidates")),
             "authorities": auth, "eu": meta is not None,
@@ -723,15 +784,18 @@ def main():
     ap.add_argument("-o", "--out", help="output PDF (default: <workdir>/Competition_report_<from>_<to>.pdf)")
     ap.add_argument("--prepared-for", default="", help="line shown under the title ('' to omit)")
     ap.add_argument("--draft", action="store_true", help="build even if entries are incomplete")
+    ap.add_argument("--with-commission-mergers", action="store_true",
+                    help="include European Commission merger items (left out by default)")
     ap.add_argument("--note", default=None,
-                    help="scope note shown in the coverage box, e.g. for a custom request "
+                    help="scope line printed under the introduction, e.g. for a custom request "
                          "('Commission only, at the request of ...'); overrides the note in cases.json")
     a = ap.parse_args()
     data = load(a.workdir)
     if a.note is not None:
         data["note"] = a.note
     out = a.out or os.path.join(a.workdir, f"Competition_report_{data['period_from']}_{data['period_to']}.pdf")
-    build(data, out, draft=a.draft, prepared_for=a.prepared_for or None)
+    build(data, out, draft=a.draft, prepared_for=a.prepared_for or None,
+          with_com_mergers=a.with_commission_mergers)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,34 @@
+{
+ "id": "NCA_news_bevissikring_hos_sas_og_norwegian",
+ "source": "NCA",
+ "body": "Konkurransetilsynet (Norwegian Competition Authority)",
+ "ref": "SAS / Norwegian",
+ "title": "Konkurransetilsynet med bevissikring hos SAS og Norwegian",
+ "case_name": "SAS and Norwegian – suspected price signalling (dawn raids)",
+ "document_type": "Dawn raid – investigation opened",
+ "date": "2026-12-01",
+ "url": "https://konkurransetilsynet.no/bevissikring-hos-sas-og-norwegian/",
+ "url_label": "Press release on konkurransetilsynet.no",
+ "text_language": "NO",
+ "press_only": false,
+ "text_file": "text/NCA_news_bevissikring_hos_sas_og_norwegian.txt",
+ "subject_areas": [
+  "Restrictive agreements (Section 10 Competition Act / Article 53 EEA)"
+ ],
+ "proceeding": "Investigation of a suspected infringement – evidence seizure (dawn raids) with court approval; no finding of infringement",
+ "referring_court_or_parties": "Undertakings concerned: SAS and Norwegian (airlines). The Swedish Competition Authority (Konkurrensverket) assisted at SAS's headquarters in Sweden.",
+ "legal_basis": "Section 10 of the Norwegian Competition Act (prohibition of anticompetitive agreements, including exchanges of competitively sensitive information); the Act's rules on evidence seizure with court approval; 2017 Nordic agreement on cooperation in competition matters.",
+ "summary": "The Norwegian Competition Authority carried out dawn raids at the airlines SAS and Norwegian, approved by the district court, and seized documents and other material. It suspects that the two may have weakened competition in the airline market through public price signalling or other unlawful exchanges of information, after noting several media statements in which both companies discussed their future ticket pricing. The Swedish Competition Authority assisted at SAS's headquarters in Sweden under the 2017 Nordic cooperation agreement.\n\nThe Authority stressed that information on future prices is highly sensitive, that sharing it even through public channels such as the media can breach the Competition Act, and that it has repeatedly warned companies against talking publicly about future prices. The raids do not mean that the companies have infringed the Act; the case will now be investigated. Key takeaway: public statements about future pricing can be treated as unlawful information exchange, and the Authority is prepared to use dawn raids to investigate them.",
+ "keywords": [
+  "Competition",
+  "dawn raid",
+  "evidence seizure",
+  "price signalling",
+  "information exchange",
+  "public announcements",
+  "airlines",
+  "Nordic cooperation",
+  "concerted practice"
+ ],
+ "date_label": "Date of announcement"
+}
