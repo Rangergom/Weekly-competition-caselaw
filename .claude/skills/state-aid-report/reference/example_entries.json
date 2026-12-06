@@ -1,0 +1,123 @@
+[
+ {
+  "court": "Court of Justice",
+  "case": "Joined Cases C-503/25 and C-504/25",
+  "case_name": "Acciaierie d’Italia",
+  "document_type": "Judgment",
+  "date": "2026-09-24",
+  "proceeding": "Reference for a preliminary ruling (Article 267 TFEU) – judgment without an Opinion",
+  "referring_court_or_parties": "Referring court: Tribunale amministrativo regionale per la Lombardia (Regional Administrative Court, Lombardy, Italy). Parties to the main proceedings: Acciaierie d’Italia SpA, in extraordinary administration v Cassa per i servizi energetici e ambientali (CSEA); other parties: Italian ministries and ARERA.",
+  "legal_basis": "Article 107(3)(c) TFEU; Guidelines on State aid for rescuing and restructuring non-financial undertakings in difficulty (2014), points 20(c) and 23; EEAG 2014-2020, point 16; CEEAG 2022, point 14; Article 44 of Regulation (EU) No 651/2014 (GBER); Regulation (EU) 2015/848, Annex A.",
+  "keywords": [
+   "State aid",
+   "undertaking in difficulty",
+   "collective insolvency proceedings",
+   "Italian extraordinary administration (amministrazione straordinaria)",
+   "energy-intensive users",
+   "reductions in gas and electricity system charges",
+   "Rescue and Restructuring Guidelines",
+   "CEEAG",
+   "GBER Article 44",
+   "steel sector (ex-Ilva)"
+  ],
+  "summary": "Acciaierie d'Italia (ex-Ilva), placed under Italian extraordinary administration and declared insolvent in 2024, was refused access to reduced gas and electricity system charges for energy-intensive users, because Italian law excludes 'undertakings in difficulty' within the meaning of the Rescue and Restructuring Guidelines. The company argued that extraordinary administration aims at continuity, not liquidation.\n\nThe Court held that Article 107(3)(c) TFEU and the Guidelines do not preclude the exclusion. The Italian rules simply mirror the EEAG and CEEAG ban on energy aid to undertakings in difficulty, and Member States may in any case apply stricter conditions. An undertaking in extraordinary administration falls within point 20(c) of the Guidelines (collective insolvency proceedings), since admission requires a prior court declaration of insolvency; that the procedure aims to restore viability is irrelevant. Treating energy aid as a remedy for the company's difficulties would confuse operating aid with rescue and restructuring aid. Key takeaway: confirms a strict, formal reading of the 'undertaking in difficulty' test for GBER and CEEAG-type schemes."
+ },
+ {
+  "court": "Court of Justice",
+  "case": "Case C-242/24 P",
+  "case_name": "Commission v Germany (Aid for cogeneration)",
+  "document_type": "Judgment",
+  "date": "2026-07-09",
+  "proceeding": "Appeal (Article 56 of the Statute of the Court of Justice) against the judgment of the General Court of 24 January 2024, Germany v Commission (T-409/21, EU:T:2024:34) – appeal dismissed",
+  "referring_court_or_parties": "Appellant: European Commission. Other party: Federal Republic of Germany (applicant at first instance).",
+  "legal_basis": "Article 107(1) TFEU; Article 107(3)(c) TFEU; Commission Decision C(2021) 3918 final of 3 June 2021 (SA.56826 and SA.53308 – German combined heat and power support, KWKG 2020).",
+  "keywords": [
+   "State aid",
+   "concept of aid",
+   "State resources",
+   "compulsory levy or surcharge",
+   "pass-through of costs to end consumers",
+   "public control of funds",
+   "PreussenElektra",
+   "DOBELES HES",
+   "combined heat and power (CHP)",
+   "KWKG surcharge",
+   "network operators",
+   "hydrogen producers"
+  ],
+  "summary": "Under the German CHP Act 2020 (KWKG 2020), network operators must pay premiums to cogeneration plants and related infrastructure and may, but need not, pass the resulting 'KWKG surcharge' on to their customers. The Commission approved the measures as compatible aid; the General Court annulled the decision insofar as it classified them as State aid (T-409/21), finding no State resources.\n\nThe Court of Justice dismissed the Commission's appeal. State resources require either (i) funds from a levy or other compulsory surcharge under national law that are managed and apportioned in accordance with that law, or (ii) sums constantly under public control. A statutory payment obligation on private operators does not show the State origin of the funds: where operators are entitled but not obliged to pass the cost on to end consumers, the support is financed from their own resources. Management and apportionment under the law is an additional, autonomous condition (DOBELES HES clarified). PreussenElektra is not an exception limited to price regulation but an application of the State resources condition. Key takeaway: for levy-financed energy schemes, a legally compulsory pass-through to consumers, or public control over the funds, must be shown before the scheme can be classified as State aid."
+ },
+ {
+  "court": "General Court",
+  "case": "Case T-629/24",
+  "case_name": "Ryanair v Commission (Lufthansa II; COVID-19)",
+  "document_type": "Order",
+  "date": "2026-09-02",
+  "proceeding": "Action for annulment (Article 263 TFEU) – order dismissing the action as manifestly inadmissible (Article 126 of the Rules of Procedure)",
+  "referring_court_or_parties": "Applicant: Ryanair DAC. Defendant: European Commission, supported by Germany and Deutsche Lufthansa AG (interveners).",
+  "legal_basis": "Articles 263 and 266 TFEU; Article 108(2) TFEU; Article 13(1) and (2) of Regulation (EU) 2015/1589 (suspension and provisional recovery injunctions); Article 4(3) TEU.",
+  "keywords": [
+   "State aid",
+   "COVID-19",
+   "Lufthansa recapitalisation",
+   "SA.57153",
+   "suspension injunction",
+   "provisional recovery injunction",
+   "Commission discretion",
+   "non-challengeable act",
+   "formal investigation procedure",
+   "role of national courts",
+   "manifest inadmissibility"
+  ],
+  "summary": "After the Lufthansa COVID-19 recapitalisation approval was annulled (T-34/21 and T-87/21, upheld in C-457/23 P), the Commission opened a formal investigation. Ryanair asked the Commission to order Germany to suspend or provisionally recover the EUR 6 billion aid under Article 13 of the Procedural Regulation; the Commission refused, and Ryanair challenged the refusal.\n\nThe General Court dismissed the action as manifestly inadmissible. Article 13 gives the Commission a discretion ('may') and confers no procedural rights on interested parties, so a refusal to issue an injunction is not a challengeable act. It also had no binding effects, since the formal investigation was ongoing and an injunction could still be issued later. Article 266 TFEU does not require such injunctions after an annulment. Key takeaway: competitors are not left without a remedy, because national courts may order provisional recovery of unlawful aid pending the Commission's decision."
+ },
+ {
+  "court": "Court of Justice",
+  "case": "Case C-792/24",
+  "case_name": "Bourbon Marine & Logistics",
+  "document_type": "Order",
+  "date": "2026-07-09",
+  "proceeding": "Reference for a preliminary ruling (Article 267 TFEU) – order of the President removing the case from the register",
+  "referring_court_or_parties": "Referring court: Tribunal Administrativo e Fiscal do Funchal (Portugal). Parties to the main proceedings: Bourbon Marine & Logistics SASU v Autoridade Tributária e Assuntos Fiscais da Região Autónoma da Madeira.",
+  "legal_basis": "Article 267 TFEU; Article 100 of the Rules of Procedure of the Court of Justice.",
+  "keywords": [
+   "State aid",
+   "preliminary reference withdrawn",
+   "removal from the register",
+   "recovery of unlawful and incompatible aid",
+   "Madeira Free Zone (Zona Franca da Madeira)",
+   "Article 16(3) of Regulation 2015/1589",
+   "follow-up to Utiledulci (C-545/24)"
+  ],
+  "summary": "The Funchal administrative and tax court (Portugal) had referred questions in a dispute between a shipping company and the Madeira regional tax authority. After the Court of Justice's judgment of 21 May 2026 in Utiledulci (C-545/24), the referring court withdrew its reference and the President ordered the case removed from the register (Article 100 of the Rules of Procedure).\n\nThe order has no substantive content. Its relevance is that Utiledulci, which concerned recovery of aid under the Madeira Free Zone scheme declared incompatible by the Commission (immediate and effective recovery under Article 16(3) of Regulation 2015/1589; suspension of national tax enforcement only against an adequate guarantee), is treated as answering the questions in the pending Madeira recovery references (see also C-52/26)."
+ },
+ {
+  "court": "Court of Justice",
+  "case": "Joined Cases C-890/24 P and C-891/24 P",
+  "case_name": "European Food and Others v Commission",
+  "document_type": "Opinion",
+  "date": "2026-11-19",
+  "proceeding": "Appeal against the judgment of the General Court of 2 October 2024, European Food and Others v Commission (T-624/15 RENV, T-694/15 RENV and T-704/15 RENV, EU:T:2024:659), with a cross-appeal by Spain – Opinion of Advocate General Rantos – proposes that the judgment be set aside and Article 1 of the Commission decision annulled",
+  "referring_court_or_parties": "Appellants: European Food SA, Starmill SRL, Multipack SRL, Scandic Distilleries SA and Ioan Micula (C-890/24 P); Viorel Micula, European Drinks SA, Rieni Drinks SA, Transilvania General Import-Export SRL and West Leasing SRL (C-891/24 P). Other party: European Commission (supported by Spain and Italy). Cross-appellant: Kingdom of Spain.",
+  "legal_basis": "Articles 107(1), 107(3)(c) and 108 TFEU; Article 351 TFEU; Articles 53 and 54 of the ICSID Convention; Romania-Sweden bilateral investment treaty (2002), Article 2(3); Guidelines on national regional aid for 2007-2013 and of 1998; Commission Decision (EU) 2015/1470 of 30 March 2015, SA.38517 (2014/C) (ex 2014/NN), Arbitral award Micula v Romania; Article 61 of the Statute of the Court of Justice",
+  "keywords": [
+   "State aid",
+   "Advocate General opinion",
+   "Micula",
+   "intra-EU bilateral investment treaty",
+   "investment arbitration award",
+   "Achmea",
+   "Article 351 TFEU",
+   "ICSID Convention",
+   "economic advantage",
+   "damages versus State aid (Asteris, DOBELES HES)",
+   "date of grant of aid",
+   "single economic entity",
+   "natural persons as part of an undertaking",
+   "recovery"
+  ],
+  "summary": "After Romania repealed a tax incentives scheme shortly before its EU accession, an ICSID tribunal ordered it in 2013 to pay the Micula brothers and their companies about EUR 178 million in damages under the Sweden-Romania BIT. The Commission found that paying the award was incompatible State aid to the group, a single economic entity, and ordered recovery. After the Court of Justice set aside a first annulment (C-638/19 P), the General Court dismissed the actions on referral.\n\nAG Rantos proposes rejecting Spain's cross-appeal and the pleas on Achmea, Article 351 TFEU, compatibility, the single economic entity (which can include natural persons involved in management) and recovery. But the General Court erred on advantage: since the right to compensation arose solely from the award, the advantage cannot lie in its payment alone, and the damages, which compensated a breach of fair and equitable treatment including lost profits, were not shown to equal the incentives not received. He proposes annulling Article 1 of the decision. The case is pending. Key takeaway: if followed, damages for withdrawing a pre-accession scheme are not automatically State aid, and Asteris and DOBELES HES apply to arbitral awards.",
+  "advocate_general": "Rantos",
+  "case_status": "pending"
+ }
+]
