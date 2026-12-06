@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch every Court of Justice / General Court state aid ruling and every Advocate
+"""Fetch every Court of Justice / General Court State aid ruling and every Advocate
 General opinion in a State aid case for a period.
 
 Runs two InfoCuria advanced searches
@@ -13,15 +13,23 @@ Runs two InfoCuria advanced searches
        same court, subject matter and period; Document type: Opinion (CONCL);
        Case status: any (opinions are nearly always delivered in pending cases).
 
-and downloads the full text of every document found. Rulings come first in the
+InfoCuria's subject classification is not a reliable net (a State aid case can be
+classified only under procedure, access to documents, taxation, non-contractual
+liability ..., or not classified yet), so a completeness check then screens every
+other judgment, order and opinion of the period for State aid content and writes
+the likely ones to candidates/ (see sweep()).
+
+The full text of every document found is downloaded. Rulings come first in the
 output (Court of Justice, then General Court, each by date), then opinions by date.
 
 Output (in --out, default work/<from>_<to>/):
-  cases.json        metadata for every ruling, as returned by InfoCuria
-  entries/<id>.json one report entry per ruling; metadata pre-filled, the
-                    analytical fields left empty for Claude to fill in (in English)
-  text/<id>.txt     full text of each ruling (English if available, else French
+  cases.json        metadata for every document, as returned by InfoCuria
+  entries/<id>.json one report entry per document; metadata pre-filled, the
+                    analytical fields left empty for the AI to fill in (in English)
+  text/<id>.txt     full text of each document (English if available, else French
                     or another available language)
+  candidates/<id>.json  documents the completeness check found, to decide on
+  completeness.json     score of every document the completeness check screened
 
 Standard library only, so it runs in Claude Code and in claude.ai.
 """
@@ -46,6 +54,14 @@ CURIA_DOC_LINK = "https://infocuria.curia.europa.eu/tabs/document?source=documen
 EURLEX_LINK = "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:{celex}"
 UA = "Mozilla/5.0 (compatible; state-aid-report/1.0)"
 
+# InfoCuria subject-matter code searched. The label is used in the report ("Area" row).
+SUBJECTS = {
+    "CONC.AIDE": "State aid",
+}
+
+# Area given to documents that only the completeness check found.
+SWEEP_AREA = "Not classified under State aid in InfoCuria (found by the completeness check)"
+
 COURTS = {"C": "Court of Justice", "T": "General Court", "F": "Civil Service Tribunal"}
 # Order of preference when the English text is not available.
 LANG_PREFERENCE = ["EN", "FR", "DE", "IT", "ES", "NL", "PT", "PL", "DA", "SV", "FI"]
@@ -53,7 +69,7 @@ LANG_PREFERENCE = ["EN", "FR", "DE", "IT", "ES", "NL", "PT", "PL", "DA", "SV", "
 
 # --------------------------------------------------------------------------- http
 
-def _request(url, data=None, accept="application/json", retries=4, timeout=90):
+def _request(url, data=None, accept="application/json", retries=5, timeout=90):
     headers = {"User-Agent": UA, "Accept": accept}
     if data is not None:
         headers["Content-Type"] = "application/json; charset=UTF-8"
@@ -67,23 +83,39 @@ def _request(url, data=None, accept="application/json", retries=4, timeout=90):
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None
-            if attempt == retries or e.code < 500 and e.code != 429:
+            # InfoCuria's firewall sporadically answers 403 to quick series of
+            # requests; it clears after a pause, so 403 is retried like 429.
+            if attempt == retries or e.code < 500 and e.code not in (403, 429):
                 raise
         except (urllib.error.URLError, TimeoutError, ConnectionError):
             if attempt == retries:
                 raise
         time.sleep(delay)
-        delay *= 2
+        delay = min(delay * 2, 30)
 
 
 # ------------------------------------------------------------------------- search
 
-def build_query(date_from, date_to, page, size, opinions=False):
+def build_query(date_from, date_to, page, size, opinions=False, code="CONC.AIDE", courts=("C", "T"),
+                closed_only=None, doc_types=None):
+    """InfoCuria advanced-search body. code=None searches every subject matter (completeness check)."""
     def f(field, values, **extra):
         d = {"field": field, "values": values, "valuesWithFullHierarchy": values}
         d.update(extra)
         return d
 
+    if doc_types is None:
+        doc_types = ["CONCL"] if opinions else ["ARRET", "ORD"]   # Opinion / Judgment + Order
+    if closed_only is None:
+        closed_only = not opinions                                 # opinions: any case status
+    filters = []
+    if code:
+        filters.append(f("matCode", [code], isMatchAll=False))     # one Competition subject code
+    filters += [f("jurisdiction", list(courts)),                   # C = Court of Justice, T = General Court
+                f("docDate", [date_from, date_to])]                # document date in period
+    if closed_only:
+        filters.append(f("affstate", ["CLOTPUB"]))                 # Closed cases
+    filters.append(f("typeDoc", doc_types))
     return {
         "searchTerm": "",
         "multiSearchTerms": [],
@@ -95,32 +127,36 @@ def build_query(date_from, date_to, page, size, opinions=False):
         "isAllTabsRequest": False,
         "ecli": "", "publishedId": "", "usualName": "", "logicDocId": "",
         "repJurExpand": True,
-        "advancedFiltersValue": [
-            f("matCode", ["CONC.AIDE"], isMatchAll=False),   # Competition > State aid
-            f("jurisdiction", ["C", "T"]),                    # Court of Justice, General Court
-            f("docDate", [date_from, date_to]),               # document date in period
-        ] + ([
-            f("typeDoc", ["CONCL"]),                          # Opinion of the Advocate General (any case status)
-        ] if opinions else [
-            f("affstate", ["CLOTPUB"]),                       # Closed cases
-            f("typeDoc", ["ARRET", "ORD"]),                   # Judgment, Order
-        ]),
+        "advancedFiltersValue": filters,
         "isSearchExact": True,
         "searchSources": ["document", "metadata"],
     }
 
 
-def search(date_from, date_to, opinions=False):
+def search_code(date_from, date_to, code, opinions=False, **kw):
     hits, page, size, total = [], 0, 50, None
     while True:
-        raw = _request(SEARCH_URL, build_query(date_from, date_to, page, size, opinions))
+        raw = _request(SEARCH_URL, build_query(date_from, date_to, page, size, opinions, code, **kw))
         res = json.loads(raw)
         total = res.get("totalHits", 0)
         hits.extend(res.get("searchHits", []))
         if len(hits) >= total or not res.get("searchHits"):
             break
         page += 1
+        time.sleep(1)
     return total, hits
+
+
+def search(date_from, date_to, opinions=False, codes=None, **kw):
+    """One search per subject code; returns (per-code totals, hits tagged with their code)."""
+    totals, hits = {}, []
+    for code in codes or SUBJECTS:
+        totals[code], h = search_code(date_from, date_to, code, opinions, **kw)
+        for x in h:
+            x["_subject"] = code
+        hits.extend(h)
+        time.sleep(1)
+    return totals, hits
 
 
 def _ml(names, lang):
@@ -143,8 +179,9 @@ def doc_kind(code):
     return code
 
 
-def to_records(hits, opinions=False):
-    recs, seen = [], set()
+def to_records(hits, opinions=False, keep=None):
+    """keep(doc_content, case_content) -> bool overrides the default document-type filter."""
+    recs, seen = [], {}
     for h in hits:
         c = h["content"]
         inner = h.get("innerHits", {}).get("document", {})
@@ -154,12 +191,17 @@ def to_records(hits, opinions=False):
                   f"{inner.get('totalHits')} documents returned", file=sys.stderr)
         for dh in docs:
             d = dh["content"]
-            if opinions != d.get("docTypeCode", "").startswith("CONCL"):
+            if keep is not None:
+                if not keep(d, c):
+                    continue
+            elif opinions != d.get("docTypeCode", "").startswith("CONCL"):
                 continue  # each search keeps only its own document type
             docid = d["logicDocId"].replace("id_", "")
-            if docid in seen:  # same document listed under two case numbers
+            area = SUBJECTS.get(h.get("_subject"), SWEEP_AREA)
+            if docid in seen:  # same document under two subject codes or two case numbers
+                if area not in seen[docid]["subject_areas"]:
+                    seen[docid]["subject_areas"].append(area)
                 continue
-            seen.add(docid)
             langs = sorted({g["docLang"] for g in d.get("groupByLogicalId", [])})
             joined = _ids(c.get("joinAffairs"))
             recs.append({
@@ -183,7 +225,12 @@ def to_records(hits, opinions=False):
                 "appeal_against": _ids(c.get("originPourvoiIds")),
                 "eurlex_url": EURLEX_LINK.format(celex=urllib.parse.quote(d.get("celex", ""), safe="")),
                 "curia_url": CURIA_DOC_LINK.format(docid=docid, lang="EN"),
+                "subject_areas": [area],
             })
+            seen[docid] = recs[-1]
+    labels = list(SUBJECTS.values()) + [SWEEP_AREA]
+    for r in recs:
+        r["subject_areas"].sort(key=labels.index)
     court_order = {"C": 0, "T": 1}
     recs.sort(key=lambda r: (court_order.get(r["court_code"], 9), r["date"], r["case_number"]))
     return recs
@@ -205,7 +252,7 @@ def advocate_general(text):
 
     'OPINION OF ADVOCATE GENERAL RANTOS delivered on ...'       -> 'Rantos'
     'CONCLUSIONS DE L'AVOCAT GÉNÉRAL M. ATHANASIOS RANTOS présentées le ...' -> 'Rantos'
-    Unknown names are returned in full, in title case, for Claude to check.
+    Unknown names are returned in full, in title case, to be checked.
     """
     m = AG_INTRO.search(text[:4000] if text else "")
     if not m:
@@ -323,10 +370,11 @@ def skeleton(rec, text_file, text_lang):
         "eurlex_url": rec["eurlex_url"],
         "on_eurlex": rec.get("on_eurlex"),
         "curia_url": rec["curia_url"],
+        "subject_areas": rec["subject_areas"],
         "text_file": text_file,
         "text_language": text_lang,
         **({"advocate_general": rec.get("advocate_general", "")} if rec["document_type"] == "Opinion" else {}),
-        # ---- to be filled in by Claude after reading the full text ----
+        # ---- to be filled in by the AI after reading the full text ----
         "proceeding": "",
         "referring_court_or_parties": "",
         "legal_basis": "",
@@ -335,44 +383,187 @@ def skeleton(rec, text_file, text_lang):
     }
 
 
-def last_week(today=None):
+# ------------------------------------------------------------ completeness check
+#
+# InfoCuria's subject classification is not a reliable net: a State aid case can be classified
+# under another heading only (procedure, access to documents, taxation, non-contractual liability,
+# public procurement, agriculture, fisheries ...), or not classified yet. The sweep lists EVERY
+# judgment, order and opinion of the two Courts in the period, whatever the subject, downloads the
+# text of each document not already found, and scores it for State aid content. Documents above the
+# threshold become candidates that the AI reads and decides on.
+
+# (weight, pattern, label). Case-insensitive. English, French and German, since a document
+# may only exist in French or the language of the case.
+MARKERS = [
+    (6, r"(?:^|\(\s*|–\s*)(?:state\s+aid|aides?\s+d['’]\s?état|staatliche\s+beihilfen?)\s*–",
+     "keyword line starts with 'State aid –'"),
+    (4, r"\barticles?\s+107(?:\s*\(\d\))?(?:\s*\([a-z]\))?\s+(?:TFEU|TFUE)|\bart(?:ikel|\.)\s*107\s+(?:Abs\.\s*\d\s+)?AEUV",
+     "Article 107 TFEU"),
+    (4, r"\barticles?\s+108(?:\s*\(\d\))?\s+(?:TFEU|TFUE)|\bart(?:ikel|\.)\s*108\s+(?:Abs\.\s*\d\s+)?AEUV",
+     "Article 108 TFEU"),
+    (3, r"\barticles?\s+8[78](?:\s*\(\d\))?\s+(?:EC|CE|EG)\b", "Article 87/88 EC"),
+    (3, r"\barticles?\s+6[12](?:\s*\(\d\))?\s+of\s+the\s+(?:EEA\s+Agreement|Agreement\s+on\s+the\s+European\s+Economic\s+Area)",
+     "Article 61/62 EEA"),
+    (4, r"\b2015/1589\b|\b659/1999\b", "State aid Procedural Regulation"),
+    (3, r"\b651/2014\b|\b800/2008\b|\bGBER\b", "General Block Exemption Regulation"),
+    (3, r"\b1407/2013\b|\b2023/2831\b|\b1998/2006\b|\bde\s+minimis\s+(?:aid|regulation)|\baides?\s+de\s+minimis",
+     "de minimis"),
+    (3, r"\b2012/21\b|\b360/2012\b|\b2023/2832\b|\bAltmark\b", "SGEI / Altmark"),
+    (4, r"\bSA\.\s?\d{5}\b|\b[CN]\s?\d{1,3}/\d{2,4}\s+\((?:ex\s)?[NC]", "State aid case number (SA.)"),
+    (3, r"\bstate\s+aid\b", "'State aid'"),
+    (3, r"\baides?\s+d['’]\s?état\b", "'aide d'État'"),
+    (3, r"\bstaatliche[nr]?\s+beihilfen?\b", "'staatliche Beihilfe'"),
+    (2, r"\bselective\s+advantage|\bavantage\s+sélectif|\bselektive[nr]?\s+vorteil", "selective advantage"),
+    (2, r"\brecovery\s+of\s+(?:the\s+)?(?:unlawful\s+)?aid|\brécupération\s+(?:de\s+l['’]|des\s+)aides?|\brückforderung",
+     "recovery of aid"),
+    (2, r"\b(?:new|existing|unlawful|incompatible)\s+aid\b|\baides?\s+(?:nouvelles?|existantes?|illégales?)",
+     "new / existing / unlawful aid"),
+    (2, r"\bformal\s+investigation\s+procedure|\bprocédure\s+formelle\s+d['’]examen|\bförmliche[ns]?\s+prüfverfahren",
+     "formal investigation procedure"),
+    (2, r"\bmarket\s+economy\s+(?:operator|investor|creditor)|\binvestisseur\s+privé\s+en\s+économie\s+de\s+marché",
+     "market economy operator"),
+    (2, r"\bProtocol\s+3\s+to\s+the\s+(?:Surveillance\s+and\s+Court|SCA)|\bEFTA\s+Surveillance\s+Authority",
+     "EFTA (Protocol 3 SCA / ESA)"),
+    (1, r"\bstate\s+resources\b|\bressources\s+d['’]\s?état", "State resources"),
+]
+_MARKERS = [(w, re.compile(rx, re.IGNORECASE | re.MULTILINE), label) for w, rx, label in MARKERS]
+SWEEP_THRESHOLD = 6
+
+
+def score_text(text):
+    """Weighted count of State aid markers (each marker counted at most 3 times)."""
+    score, found = 0, []
+    for w, rx, label in _MARKERS:
+        ms = list(rx.finditer(text))
+        if not ms:
+            continue
+        score += w * min(len(ms), 3)
+        m = ms[0]
+        snippet = " ".join(text[max(0, m.start() - 90): m.end() + 90].split())
+        found.append({"marker": label, "count": len(ms), "example": snippet})
+    return score, found
+
+
+def sweep(d0, d1, captured, out, courts=("C", "T"), include_pending=False):
+    """Screen every document of the period that the subject searches did not return."""
+    print(f"\nCompleteness check: every judgment, order and opinion of the period, any subject")
+    _, hits = search_code(d0, d1, None, doc_types=["ARRET", "ORD", "CONCL"], closed_only=False, courts=courts)
+
+    def keep(d, c):
+        code = d.get("docTypeCode", "")
+        if code.startswith("CONCL") or code.startswith("ARRET"):
+            return True        # opinions any status; judgments even if InfoCuria still shows the case pending
+        return code.startswith("ORD") and (c.get("affairStateCode") != "ENC" or include_pending)
+
+    every = to_records(hits, keep=keep)
+    # Documents classified under State aid but not in the main result (pending-case orders, for
+    # instance) are already known to InfoCuria as State aid: screened like the others.
+    todo = [r for r in every if r["docid"] not in captured]
+    print(f"  {len(every)} document(s) in the period: {len(captured)} already found by the State aid search, "
+          f"{len(todo)} to screen")
+    os.makedirs(os.path.join(out, "candidates"), exist_ok=True)
+    screened, candidates = [], []
+    for r in todo:
+        lang, text = fetch_text(r)
+        time.sleep(0.3)
+        sc, found = score_text(text or "")
+        row = {"case": r["case_number"], "name": r["case_name"], "document_type": r["document_type"],
+               "date": r["date"], "case_status": r["case_status"], "docid": r["docid"],
+               "text_language": lang, "score": sc, "markers": found, "candidate": sc >= SWEEP_THRESHOLD}
+        if text is None:
+            row["note"] = "no text available - check by hand"
+            row["candidate"] = True
+        screened.append(row)
+        if row["candidate"]:
+            fn = None
+            if text:
+                fn = os.path.join("text", slug(r["case_number"], r["docid"]) + ".txt")
+                header = (f"{r['court']} - {r['document_type']} of {r['date']} - {r['case_number']} "
+                          f"{r['case_name']} - {r['ecli']} - CELEX {r['celex']} - text language {lang}\n\n")
+                with open(os.path.join(out, fn), "w", encoding="utf-8") as fh:
+                    fh.write(header + text)
+            if r["document_type"] == "Opinion":
+                r["advocate_general"] = advocate_general(text)
+            e = skeleton(r, fn, lang)
+            e["found_by"] = "completeness check"
+            e["sweep_score"], e["sweep_markers"] = sc, found
+            cp = os.path.join(out, "candidates", e["id"] + ".json")
+            if not os.path.exists(cp):
+                with open(cp, "w", encoding="utf-8") as fh:
+                    json.dump(e, fh, ensure_ascii=False, indent=1)
+            candidates.append(row)
+    screened.sort(key=lambda x: -x["score"])
+    with open(os.path.join(out, "completeness.json"), "w", encoding="utf-8") as fh:
+        json.dump({"documents_in_period": len(every), "already_found": len(captured),
+                   "threshold": SWEEP_THRESHOLD, "screened": screened}, fh, ensure_ascii=False, indent=1)
+    for x in screened:
+        if x["score"] or x.get("note"):
+            print(f"  {'CANDIDATE' if x['candidate'] else '         '} {x['score']:>3}  {x['case']:<16} "
+                  f"{x['document_type']:<8} {x['date']}  {x['name'][:45]:<45} "
+                  + (x.get("note") or ", ".join(m["marker"] for m in x["markers"][:4])))
+    print(f"  {len(candidates)} candidate(s) written to {out}/candidates/ (score >= {SWEEP_THRESHOLD}); "
+          f"all scores in {out}/completeness.json")
+    return {"documents_checked": len(every), "screened": len(todo), "candidates": [c["case"] for c in candidates]}
+
+
+def last_weeks(n=2, today=None):
+    """The n full Monday-Sunday weeks before the current week."""
     today = today or dt.date.today()
-    monday = today - dt.timedelta(days=today.weekday() + 7)
-    return monday, monday + dt.timedelta(days=6)
+    monday = today - dt.timedelta(days=today.weekday() + 7 * n)
+    return monday, monday + dt.timedelta(days=7 * n - 1)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--from", dest="date_from", help="start date YYYY-MM-DD (inclusive)")
     ap.add_argument("--to", dest="date_to", help="end date YYYY-MM-DD (inclusive)")
-    ap.add_argument("--last-week", action="store_true",
-                    help="previous Monday-Sunday (default if no dates are given)")
+    ap.add_argument("--weeks", type=int, default=1,
+                    help="if no dates are given: the last N full Monday-Sunday weeks (default 1, last week)")
+    ap.add_argument("--last-week", action="store_true", help="same as --weeks 1")
+    ap.add_argument("--courts", default="CJ,GC", help="CJ, GC or CJ,GC (default both)")
+    ap.add_argument("--no-opinions", action="store_true", help="leave out Advocate General opinions")
+    ap.add_argument("--include-pending", action="store_true",
+                    help="also judgments and orders in cases still pending (interim measures, interventions, "
+                         "partial judgments ...)")
+    ap.add_argument("--no-sweep", action="store_true", help="skip the completeness check (not recommended)")
+    ap.add_argument("--note", default="", help="scope note printed in the report (custom requests)")
     ap.add_argument("--out", help="output directory (default work/<from>_<to>)")
     ap.add_argument("--no-text", action="store_true", help="only list the cases")
     a = ap.parse_args()
 
-    if a.date_from and a.date_to and not a.last_week:
+    if a.date_from and a.date_to:
         d0, d1 = dt.date.fromisoformat(a.date_from), dt.date.fromisoformat(a.date_to)
     elif a.date_from or a.date_to:
-        ap.error("give both --from and --to, or --last-week")
+        ap.error("give both --from and --to, or none (then the last --weeks weeks)")
     else:
-        d0, d1 = last_week()
+        d0, d1 = last_weeks(1 if a.last_week else a.weeks)
     if d1 < d0:
         ap.error("--to is before --from")
+    court_map = {"CJ": "C", "GC": "T", "C": "C", "T": "T"}
+    try:
+        courts = tuple(court_map[c.strip().upper()] for c in a.courts.split(",") if c.strip())
+    except KeyError:
+        ap.error("--courts takes CJ, GC or CJ,GC")
+    codes = list(SUBJECTS)
 
     out = a.out or os.path.join("work", f"{d0}_{d1}")
     os.makedirs(os.path.join(out, "text"), exist_ok=True)
     os.makedirs(os.path.join(out, "entries"), exist_ok=True)
 
-    print(f"Searching InfoCuria: state aid, CJ + GC, {d0} to {d1}")
-    total, hits = search(d0.isoformat(), d1.isoformat())
+    names = {"C": "CJ", "T": "GC"}
+    print(f"Searching InfoCuria: State aid, {' + '.join(names[c] for c in courts)}, "
+          f"{d0} to {d1}" + (" (pending cases included)" if a.include_pending else ""))
+    closed = False if a.include_pending else None
+    total, hits = search(d0.isoformat(), d1.isoformat(), codes=codes, courts=courts, closed_only=closed)
     rulings = to_records(hits)
-    print(f"  rulings (closed cases, judgments + orders): InfoCuria reports {total} case(s); "
-          f"{len(rulings)} ruling(s) found.")
-    total_op, hits_op = search(d0.isoformat(), d1.isoformat(), opinions=True)
-    opinions = sorted(to_records(hits_op, opinions=True), key=lambda r: (r["date"], r["case_number"]))
-    print(f"  Advocate General opinions (any case status): InfoCuria reports {total_op} case(s); "
-          f"{len(opinions)} opinion(s) found.")
+    print(f"  rulings ({'all cases' if a.include_pending else 'closed cases'}, judgments + orders): InfoCuria reports "
+          + ", ".join(f"{c} {n}" for c, n in total.items()) + f" case(s); {len(rulings)} ruling(s) found.")
+    opinions, total_op = [], {}
+    if not a.no_opinions:
+        total_op, hits_op = search(d0.isoformat(), d1.isoformat(), opinions=True, codes=codes, courts=courts)
+        opinions = sorted(to_records(hits_op, opinions=True), key=lambda r: (r["date"], r["case_number"]))
+        print(f"  Advocate General opinions (any case status): InfoCuria reports "
+              + ", ".join(f"{c} {n}" for c, n in total_op.items()) + f" case(s); {len(opinions)} opinion(s) found.")
     recs = rulings + opinions
     check_eurlex(recs)
 
@@ -400,7 +591,9 @@ def main():
     meta = {"period_from": d0.isoformat(), "period_to": d1.isoformat(),
             "generated": dt.datetime.now().isoformat(timespec="seconds"),
             "infocuria_total": total, "infocuria_total_opinions": total_op,
-            "order": [e["id"] for e in entries], "rulings": rulings, "opinions": opinions}
+            "order": [e["id"] for e in entries], "rulings": rulings, "opinions": opinions,
+            "options": {"courts": list(courts), "opinions": not a.no_opinions,
+                        "include_pending": a.include_pending}, "note": a.note}
     with open(os.path.join(out, "cases.json"), "w", encoding="utf-8") as fh:
         json.dump(meta, fh, ensure_ascii=False, indent=2)
 
@@ -418,6 +611,12 @@ def main():
     missing = [e["case"] for e in entries if not e["text_file"] and not a.no_text]
     if missing:
         print("WARNING: no full text for: " + ", ".join(missing), file=sys.stderr)
+
+    if not a.no_sweep and not a.no_text:
+        meta["sweep"] = sweep(d0.isoformat(), d1.isoformat(), {r["docid"] for r in recs}, out,
+                              courts=courts, include_pending=a.include_pending)
+        with open(os.path.join(out, "cases.json"), "w", encoding="utf-8") as fh:
+            json.dump(meta, fh, ensure_ascii=False, indent=2)
 
 
 if __name__ == "__main__":
