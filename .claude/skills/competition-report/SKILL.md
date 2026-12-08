@@ -176,14 +176,26 @@ or wherever the skill is mounted - check with `ls`).
 
 ## Hard rules
 
-1. **Include every ruling and every opinion the searches return** (and every authority entry
-   the script puts in `entries/` - you may move an authority entry to the routine table or to
-   `not_included.json` only for a reason in the "What goes in" table, and you say so). Never drop one because it
-   is short, procedural (costs orders "DEP", removals from the register, interveners' orders),
-   only available in French or another language, or looks marginal, or because the case
-   seems to be mainly about something other than competition law (cases under the general
-   `CONC` heading are sometimes procurement, free movement or sector-regulation cases with a
-   competition angle: say what the competition angle is).
+1. **Only competition law goes in - and all of it.** A document belongs in the report when the
+   Court (or the authority) actually applies or interprets competition law: Articles 101, 102 or
+   106 TFEU (or 53/54 EEA, or a national competition act applied in parallel), merger control,
+   Regulation 1/2003 / 773/2004 procedure, the Damages Directive, the ECN+ Directive or the DMA
+   (the full test is in step 2b). Include every such ruling and opinion, even if it is short,
+   procedural (costs orders "DEP", removals from the register, interveners' orders), only
+   available in French or another language, or looks marginal; and every authority entry the
+   script puts in `entries/` (you may move one to the routine table or to `not_included.json`
+   only for a reason in the "What goes in" table, and you say so).
+   **InfoCuria's subject classification is not proof.** A document the subject search returns
+   can be misfiled: C-394/24 *Commission v Italy* (3 December 2026), a Late Payment Directive
+   infringement case, is filed under Article 101. `fetch_cases.py` puts a search result whose
+   text has no competition markers in `candidates/` instead of `entries/`, but check every
+   document the same way: if competition law is not actually at issue, **exclude it** (move it
+   to `candidates/` with an `exclusion_reason` such as "No competition-law issue: Late Payment
+   Directive infringement case, filed under Article 101 in InfoCuria") and tell the user in the
+   chat. **Never invent a competition angle** to justify keeping a document: no "the competition
+   relevance is indirect", no "mirrors competition law", no "Competition" keyword the text does
+   not support. The build refuses an EU entry whose legal basis cites no competition provision,
+   and summaries with that kind of stretching.
 2. **The report is written entirely in English.** The source text may be French, Finnish,
    Portuguese, etc. - read it in that language and write the entry in English. Translate
    InfoCuria case names that contain French (e.g. "Groupama Asigurări (Échange d’informations
@@ -210,7 +222,9 @@ or wherever the skill is mounted - check with `ls`).
 5. **Write for the reader, not about the search.** Entry text must not mention database
    classification or how a document was found (e.g. "InfoCuria classifies this under Article
    101", "found by the completeness check"); explain instead why the case matters for
-   competition law. The build refuses entries that mention InfoCuria or a classification.
+   competition law. The build refuses entries that mention InfoCuria or a classification. If you
+   cannot explain the competition relevance without stretching, the document does not belong in
+   the report: exclude it under rule 1 - do not rephrase it.
 6. **Read the full text of each ruling and each opinion before writing its entry.** Do not
    summarise from the keyword line, the operative part or (for an opinion) the proposed answer
    alone. Judgments in Commission antitrust and merger cases are long (200k+ characters):
@@ -227,8 +241,11 @@ or wherever the skill is mounted - check with `ls`).
    the date of the announcement). `published` is the publication date where it differs. Do not
    replace the decision date with the publication date.
 9. Do not change the pre-filled metadata fields (`court`, `case`, `document_type`, `date`,
-   `ecli`, `celex`, `case_status`, `advocate_general`, `subject_areas`, `text_language`, URLs) unless the full
-   text shows they are wrong. For opinions check two of them against the first lines of the
+   `ecli`, `celex`, `case_status`, `advocate_general`, `text_language`, URLs) unless the full
+   text shows they are wrong. `subject_areas` ("Area") is pre-filled from InfoCuria's subject
+   code: correct it to the area the ruling actually applies (e.g. a case filed under Article 101
+   that is about abuse of dominance becomes "Abuse of a dominant position (Article 102 TFEU)");
+   never keep an Area the legal basis does not support. For opinions check two of them against the first lines of the
    text: the InfoCuria metadata may list only the lead case of joined cases, and
    `advocate_general` is read from the text by a pattern and must hold the AG's surname as
    printed (e.g. "Kokott", "Rantos", "Ćapeta").
@@ -317,8 +334,11 @@ fails, stop and tell the user that the environment must allow `infocuriaws.curia
 "NOT CHECKED" for it; tell the user (the PDF does not say it). Decision PDFs are
 converted with `pdftotext` (or `pypdf`); if neither is available, read the PDF in `pdf/`.
 
-### 2b. Decide on the completeness-check candidates
-The sweep over-includes on purpose; most candidates are false alarms ("dominant position" of
+### 2b. Decide on the candidates
+`candidates/` holds two kinds of documents: those the completeness check flagged (`found_by`
+"completeness check") and those the subject search returned but whose text has no competition
+markers (`found_by` "subject search - no competition markers in the text"; InfoCuria may have
+misfiled them). Decide on both the same way. The sweep over-includes on purpose; most candidates are false alarms ("dominant position" of
 a majority shareholder, "concentration" of capital, a sector regulator, a passing reference
 to Article 101 case law). For **each** file in `candidates/`, look at the marker examples,
 then read the document (at least the keyword line, the subject of the dispute, the questions

@@ -78,6 +78,16 @@ FOREIGN = re.compile(r"\b(le|la|les|des|du|une|aux|est|sont|arrêt|ordonnance|re
                      re.IGNORECASE)
 # The report is about the law, not about the search: a summary must not explain how InfoCuria
 # classified the case (say why it matters for State aid instead).
+# A court entry must rest on State aid law: its legal basis has to cite a State aid provision or act (or an
+# SA number). A case InfoCuria files under State aid that applies only other law is excluded, not given
+# an invented "State aid angle".
+SA_BASIS = re.compile(r"\b10[78](?:\s*\(\d\))?(?:\s*\([a-e]\))?\s*(?:TFEU|TFUE|AEUV)|\b8[78](?:\s*\(\d\))?\s+(?:EC|CE|EG)\b|"
+                      r"\b6[12](?:\s*\(\d\))?\s+(?:of\s+the\s+)?EEA|\b2015/1589\b|\b659/1999\b|\b651/2014\b|\b800/2008\b|"
+                      r"\b1407/2013\b|\b2023/283[12]\b|\b2012/21\b|\b360/2012\b|\bSA\.\s?\d{5,6}\b|Protocol 3|State aid|"
+                      r"\bGBER\b|\bCEEAG\b|Altmark|\b106\s*\(2\)\s*TFEU", re.I)
+# Wording that stretches a case into the report ("the State aid relevance is indirect").
+STRETCH = re.compile(r"\bindirect(?:ly)?\b[^.]{0,60}\b(?:relevan|link|connect|State aid)|relevance[^.]{0,40}\bindirect|"
+                     r"State aid (?:angle|dimension|relevance)|\bmirrors?\b[^.]{0,80}State aid", re.I)
 CLASSIFICATION = re.compile(r"InfoCuria|classif(ied|ies|ication) (it )?(under|as)|subject[- ]matter heading", re.I)
 
 
@@ -214,6 +224,13 @@ def build(data, out, draft=False, prepared_for=None):
         if missing:
             problems.append(f"{name}: missing {', '.join(missing)}")
         problems += [f"{name}: {p}" for p in language_problems(e)]
+        if e.get("source") != "COM" and e.get("legal_basis") and not SA_BASIS.search(e["legal_basis"]):
+            problems.append(f"{name}: the legal basis cites no State aid provision - if State aid law is not at "
+                            "issue, exclude the document (move it to candidates/ with an exclusion_reason); never "
+                            "invent a State aid angle")
+        if STRETCH.search(" ".join(str(e.get(f) or "") for f in ("summary", "proceeding", "keywords"))):
+            problems.append(f"{name}: the text stretches the case into State aid law ('indirect relevance', "
+                            "'State aid angle' ...) - if there is no real State aid issue, exclude it")
         if CLASSIFICATION.search(" ".join(str(e.get(f) or "") for f in ("summary", "proceeding", "keywords"))):
             problems.append(f"{name}: talks about database classification (InfoCuria) - "
                             "explain the State aid relevance instead")
@@ -626,7 +643,8 @@ def load(workdir):
     extra = [e["case"] for e in entries if e.get("id") not in order and e.get("source") != "COM"]
     if extra:
         print("Entries added after the search (completeness check or by hand): " + ", ".join(extra))
-    missing = [i for i in order if i not in by_id]
+    cand_ids = {os.path.splitext(os.path.basename(f))[0] for f in glob.glob(os.path.join(workdir, "candidates", "*.json"))}
+    missing = [i for i in order if i not in by_id and i not in cand_ids]
     if missing:
         print("WARNING: documents found by the search have no entry file: " + ", ".join(missing), file=sys.stderr)
     candidates = []

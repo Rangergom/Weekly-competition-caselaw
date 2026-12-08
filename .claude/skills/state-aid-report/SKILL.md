@@ -83,10 +83,20 @@ or wherever the skill is mounted - check with `ls`).
 
 ## Hard rules
 
-1. **Include every ruling and every opinion the searches return**, every completeness-check
-   candidate in which State aid is a real issue (step 2b), and every Commission item the
-   script found (as an entry, a routine row or an other-developments row - step 2c). Never drop one because it is short,
-   procedural, only available in French or another language, or looks marginal.
+1. **Only State aid law goes in - and all of it.** A court document belongs in the report when
+   the Court actually applies or interprets State aid law (Articles 107/108 TFEU, 61/62 EEA, the
+   procedural, block exemption and de minimis regulations, the guidelines, SGEI/Altmark - the
+   full test is in step 2b). Include every such ruling and opinion, even if it is short,
+   procedural, only available in French or another language, or looks marginal; every
+   completeness-check candidate in which State aid is a real issue; and every Commission item
+   the script found (as an entry, a routine row or an other-developments row - step 2c).
+   **InfoCuria's subject classification is not proof**: a document the State aid search returns
+   can be misfiled. `fetch_cases.py` puts a search result whose text has no State aid markers in
+   `candidates/` instead of `entries/`, but check every document the same way: if State aid law
+   is not actually at issue, **exclude it** (move it to `candidates/` with an `exclusion_reason`)
+   and tell the user in the chat. **Never invent a State aid angle** to keep a document ("the
+   State aid relevance is indirect" and the like). The build refuses a court entry whose legal
+   basis cites no State aid provision, and summaries with that kind of stretching.
 2. **The report is written entirely in English.** The source text may be French, Finnish,
    Portuguese, etc. - read it in that language and write the entry in English. Translate
    InfoCuria case names that contain French (e.g. "Commission v Germany (Aides à la
@@ -112,6 +122,8 @@ or wherever the skill is mounted - check with `ls`).
    classification or how a document was found (e.g. "InfoCuria classifies this under
    non-contractual liability", "found by the completeness check"); explain instead why the case
    matters for State aid. The build refuses entries that mention InfoCuria or a classification.
+   If you cannot explain the State aid relevance without stretching, the document does not
+   belong in the report: exclude it under rule 1 - do not rephrase it.
 6. **Read the full text of each ruling and each opinion before writing its entry.** Do not
    summarise from the keyword line, the operative part or (for an opinion) the proposed answer
    alone. Opinions are long: read the whole text all the same, in parts if needed. Do not invent facts, case numbers or articles;
@@ -189,8 +201,11 @@ It queries `ec.europa.eu/commission/presscorner` (public API, a minute or two) a
 `entries/COM_<ref>.json` (with the press text in `text/`), `routine.json`, `other.json`,
 `not_included.json` and `commission.json`. Tell the user how many Commission items it found.
 
-### 2b. Decide on the completeness-check candidates
-The sweep over-includes on purpose; many candidates are false alarms (a passing reference to
+### 2b. Decide on the candidates
+`candidates/` holds two kinds of documents: those the completeness check flagged (`found_by`
+"completeness check") and those the State aid search returned but whose text has no State aid
+markers (`found_by` "subject search - no State aid markers in the text"; InfoCuria may have
+misfiled them). Decide on both the same way. The sweep over-includes on purpose; many candidates are false alarms (a passing reference to
 State aid case law, "State resources" in another sense, a tax or procurement case that only
 cites Article 107 TFEU as background). For **each** file in `candidates/`, look at the marker
 examples (`sweep_markers`), then read the document (at least the keyword line, the subject of

@@ -567,11 +567,13 @@ def main():
     recs = rulings + opinions
     check_eurlex(recs)
 
-    entries = []
+    entries, low = [], set()
     for r in recs:
-        fn, lang = None, None
+        fn, lang, sc, found = None, None, None, []
         if not a.no_text:
             lang, text = fetch_text(r)
+            if text:
+                sc, found = score_text(text)
             if r["document_type"] == "Opinion":
                 r["advocate_general"] = advocate_general(text)
             if text:
@@ -582,11 +584,20 @@ def main():
                     fh.write(header + text)
             r["text_file"], r["text_language"] = fn, lang
             time.sleep(0.3)
-        entries.append(skeleton(r, fn, lang))
+        e = skeleton(r, fn, lang)
+        if sc is not None and sc < SWEEP_THRESHOLD:
+            # InfoCuria's subject classification is sometimes wrong. A document with no State aid markers in
+            # its text is not put straight into the report: it goes to candidates/ for a decision.
+            e["found_by"] = "subject search - no State aid markers in the text"
+            e["sweep_score"], e["sweep_markers"] = sc, found
+            low.add(e["id"])
+        entries.append(e)
         size = os.path.getsize(os.path.join(out, fn)) if fn else 0
         print(f"  {r['court']:<16} {r['case_number']:<16} {r['document_type']:<8} {r['date']}  "
               f"{r['case_name'][:55]:<55} text:{lang or 'MISSING'} {size // 1000}k"
-              + ("" if r.get("on_eurlex", True) else "  [not yet on EUR-Lex]"))
+              + ("" if r.get("on_eurlex", True) else "  [not yet on EUR-Lex]")
+              + (f"  [NO State aid MARKERS (score {sc}) - written to candidates/, decide on it]"
+                 if entries[-1]["id"] in low else ""))
 
     meta = {"period_from": d0.isoformat(), "period_to": d1.isoformat(),
             "generated": dt.datetime.now().isoformat(timespec="seconds"),
@@ -598,14 +609,21 @@ def main():
         json.dump(meta, fh, ensure_ascii=False, indent=2)
 
     kept = 0
+    os.makedirs(os.path.join(out, "candidates"), exist_ok=True)
     for e in entries:
-        ep = os.path.join(out, "entries", e["id"] + ".json")
+        ep = os.path.join(out, "candidates" if e["id"] in low else "entries", e["id"] + ".json")
+        if e["id"] in low and os.path.exists(os.path.join(out, "entries", e["id"] + ".json")):
+            kept += 1   # already decided and moved to entries/ on an earlier run
+            continue
         if os.path.exists(ep):  # never overwrite work already done
             kept += 1
             continue
         with open(ep, "w", encoding="utf-8") as fh:
             json.dump(e, fh, ensure_ascii=False, indent=1)
-    print(f"\nWrote {out}/cases.json, {len(entries)} entry file(s) in {out}/entries/"
+    if low:
+        print(f"\n{len(low)} document(s) returned by the subject search have no State aid markers in their text "
+              f"and were written to {out}/candidates/ instead of entries/: " + ", ".join(sorted(low)))
+    print(f"\nWrote {out}/cases.json, {len(entries) - len(low)} entry file(s) in {out}/entries/"
           + (f" ({kept} existing kept)" if kept else "")
           + f" and {len([e for e in entries if e['text_file']])} text file(s) in {out}/text/.")
     missing = [e["case"] for e in entries if not e["text_file"] and not a.no_text]

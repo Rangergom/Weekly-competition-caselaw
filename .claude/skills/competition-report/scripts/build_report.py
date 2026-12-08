@@ -61,6 +61,17 @@ FOREIGN = re.compile(r"\b(le|la|les|des|du|une|aux|est|sont|arrêt|ordonnance|re
                      re.IGNORECASE)
 
 
+# An EU entry must rest on competition law: its legal basis has to cite a competition provision or act
+# (or a competition case number). A case InfoCuria files under competition that applies only other
+# law (e.g. the Late Payment Directive) is excluded, not given an invented "competition angle".
+COMP_BASIS = re.compile(r"\b10[126](?:\s*\(\d\))?(?:\s*\([a-z]\))?\s*(?:TFEU|TFUE|AEUV)|\b8[126](?:\s*\(\d\))?\s+(?:EC|CE|EG)\b|"
+                        r"\b5[345](?:\s*\(\d\))?\s+(?:of\s+the\s+)?EEA|\b1/2003\b|\b773/2004\b|\b139/2004\b|\b4064/89\b|"
+                        r"\b2014/104\b|\b2019/1\b(?!\d)|\b2022/1925\b|Digital Markets Act|Merger Regulation|"
+                        r"\b(?:AT|M|DMA)\.\s?\d{4,6}\b|\bCOMP/|\b210a\b|Competition Act", re.I)
+# Wording that stretches a case into the report ("the competition-law relevance is indirect", "mirrors
+# competition law"): if that is all that can be said, the case does not belong in the report.
+STRETCH = re.compile(r"\bindirect(?:ly)?\b[^.]{0,60}\b(?:relevan|link|connect|competition)|relevance[^.]{0,40}\bindirect|"
+                     r"competition[- ]law (?:angle|dimension|relevance)|\bmirrors?\b[^.]{0,80}competition law", re.I)
 CLASSIFICATION = re.compile(r"InfoCuria|classif(ied|ies|ication) (it )?(under|as)|subject[- ]matter heading", re.I)
 
 
@@ -273,6 +284,14 @@ def check(data):
             if not o.get(f):
                 problems.append(f"other.json item {o.get('title_en') or o.get('title')}: {f} is empty")
     for e in data["entries"]:
+        if is_eu(e) and e.get("legal_basis") and not COMP_BASIS.search(e["legal_basis"]):
+            problems.append(f"{ref_of(e) or e.get('id')}: the legal basis cites no competition provision - if "
+                            "competition law is not at issue, exclude the document (move it to candidates/ with an "
+                            "exclusion_reason); never invent a competition angle")
+        if STRETCH.search(" ".join(str(e.get(f) or "") for f in ("summary", "proceeding", "keywords"))):
+            problems.append(f"{ref_of(e) or e.get('id')}: the text stretches the case into competition law "
+                            "('indirect relevance', 'competition-law angle' ...) - if there is no real competition "
+                            "issue, exclude it")
         if CLASSIFICATION.search(" ".join(str(e.get(f) or "") for f in ("summary", "proceeding", "keywords"))):
             problems.append(f"{ref_of(e) or e.get('id')}: talks about database classification (InfoCuria) - "
                             "explain the competition relevance instead")
@@ -765,7 +784,8 @@ def load(workdir):
         extra = [ref_of(e) for e in entries if is_eu(e) and e["id"] not in order]
         if extra:
             print("EU entries added after the search (completeness check or by hand): " + ", ".join(extra))
-        missing = [i for i in order if i not in ids]
+        cands = {c["id"] for c in read_json_dir(os.path.join(workdir, "candidates"))}
+        missing = [i for i in order if i not in ids and i not in cands]
         if missing:
             print("WARNING: documents found by the search have no entry file: " + ", ".join(missing), file=sys.stderr)
     return {"period_from": base["period_from"], "period_to": base["period_to"], "entries": entries,
